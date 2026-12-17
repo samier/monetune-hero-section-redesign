@@ -25,6 +25,10 @@
   --color-accent-brand: hsl(var(--accent-brand));
 }
 
+/* Hero layouts. Portrait screens of any size use the unprefixed, stacked layout. */
+@custom-variant wide (@media (min-width: 1024px) and (min-height: 561px) and (orientation: landscape));
+@custom-variant short (@media (max-height: 560px) and (orientation: landscape));
+
 @layer base {
   html {
     color-scheme: dark;

@@ -1,21 +1,26 @@
-import { MotionConfig, motion } from 'motion/react'
+import {
+  MotionConfig,
+  motion,
+  useMotionValueEvent,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { MARQUEE_LOGOS, RECORD_SOCIETIES, type Logo, type Society } from './data'
-import { HeroHeadline } from './HeroHeadline'
-import { Marquee } from './Marquee'
+import { BlackBox, type BlackBoxHandle } from './BlackBox'
+import { SOCIETY_LOGOS, type Logo } from './data'
+import { HeroLine } from './HeroLine'
 import { INTRO, rise } from './motionPresets'
-import { RecordStage, SCAN_SECONDS, type RecordStageHandle } from './RecordStage'
 import { RoyaltySearch, type SearchStatus } from './RoyaltySearch'
 
 export type HeroSectionProps = {
-  /** Wrap the emphasised word in asterisks. */
-  headline?: string
+  /** Two lines: the first passes behind the box, the second in front. Asterisks mark the red word. */
+  headline?: [string, string]
   description?: string
-  /** Societies shown on the record. Six fit best. */
-  societies?: Society[]
-  societyCount?: number
+  /** Shown once the box has come apart. */
+  openStatement?: string
   logos?: Logo[]
-  /** Runs the real search. The record keeps playing until the promise settles. */
+  /** Runs the real search. The box keeps working until the promise settles. */
   onSearch?: (query: string) => void | Promise<void>
   /** Where the follow-up link goes after a search. Leave out to hide it. */
   continueHref?: string
@@ -24,20 +29,42 @@ export type HeroSectionProps = {
   demoHref?: string
 }
 
+/** Shortest time the box spends on a search, in milliseconds. */
+const MIN_SEARCH = 2800
+const DEFAULT_HEADLINE: [string, string] = ['Find royalties', 'you’re *owed*.']
+
+const lineClass =
+  'block whitespace-nowrap text-[12.6vw] font-extrabold leading-none tracking-[-0.045em] text-fg-primary wide:text-[min(12vw,22svh)] short:text-[min(6.9vw,16svh)]'
+const demoClass =
+  'inline-flex h-10 items-center rounded-sm border border-[hsl(var(--fg-primary)/0.24)] bg-[hsl(var(--bg-canvas)/0.6)] px-3 text-[13px] font-semibold sm:px-4 sm:text-sm text-fg-primary transition-colors duration-150 hover:border-[hsl(var(--fg-primary)/0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--fg-primary))]'
+
 export function HeroSection({
-  headline = 'Find royalties you’re *owed*.',
+  headline = DEFAULT_HEADLINE,
   description = 'Monetunes scans 200+ collection societies to find black box royalties that belong to you. Keep 100% ownership.',
-  societies = RECORD_SOCIETIES,
-  societyCount = 200,
-  logos = MARQUEE_LOGOS,
+  openStatement = 'We reconcile across 200+ societies',
+  logos = SOCIETY_LOGOS,
   onSearch,
   continueHref,
   onBookDemo,
   demoHref = '/demo',
 }: HeroSectionProps) {
-  const recordRef = useRef<RecordStageHandle>(null)
-  const [status, setStatus] = useState<SearchStatus>('idle')
+  const reduced = useReducedMotion() ?? false
+  const sectionRef = useRef<HTMLElement>(null)
+  const slotRef = useRef<HTMLDivElement>(null)
+  const boxRef = useRef<BlackBoxHandle>(null)
   const mounted = useRef(true)
+  const [status, setStatus] = useState<SearchStatus>('idle')
+  const [opened, setOpened] = useState(false)
+
+  const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] })
+  const open = useTransform(scrollYProgress, [0.04, 0.72], [0, reduced ? 0 : 1])
+  const lineOneX = useTransform(open, [0, 0.45], ['0vw', '-110vw'])
+  const lineTwoX = useTransform(open, [0, 0.45], ['0vw', '110vw'])
+  const contentOpacity = useTransform(open, [0, 0.18], [1, 0])
+  const contentY = useTransform(open, [0, 0.18], [0, 50])
+  const statementOpacity = useTransform(open, [0.6, 0.82], [0, 1])
+  const statementY = useTransform(open, [0.6, 0.95], [60, 0])
+  useMotionValueEvent(open, 'change', (value) => setOpened(value > 0.15))
 
   useEffect(() => {
     mounted.current = true
@@ -49,11 +76,7 @@ export function HeroSection({
   const search = async (query: string) => {
     setStatus('searching')
     try {
-      // Let the needle finish its pass even when the search returns at once.
-      await Promise.all([
-        onSearch?.(query),
-        new Promise((resolve) => setTimeout(resolve, SCAN_SECONDS * 1000)),
-      ])
+      await Promise.all([onSearch?.(query), new Promise((resolve) => setTimeout(resolve, MIN_SEARCH))])
       if (mounted.current) setStatus('done')
     } catch {
       if (mounted.current) setStatus('error')
@@ -62,58 +85,89 @@ export function HeroSection({
 
   return (
     <MotionConfig reducedMotion="user">
-      <section className="relative overflow-hidden bg-canvas">
-        <div className="mx-auto flex w-full max-w-7xl flex-col px-6 lg:min-h-svh">
-          <div className="grid flex-1 items-center pt-28 sm:pt-32 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:gap-8 lg:pt-20">
-            <div className="relative z-10">
-              <HeroHeadline text={headline} />
-              <motion.p
-                {...rise(INTRO.copy)}
-                className="mt-7 max-w-[46ch] text-base leading-relaxed text-fg-secondary md:text-lg"
-              >
-                {description}
-              </motion.p>
+      <section ref={sectionRef} className={`relative bg-canvas ${reduced ? '' : 'h-[280svh]'}`}>
+        <div className="sticky top-0 h-svh min-h-[540px] wide:min-h-0 short:min-h-0 overflow-hidden">
+          {/* The two lines live in one heading but sit on either side of the box. */}
+          <h1>
+            <motion.span
+              style={{ x: lineOneX }}
+              className={`${lineClass} absolute left-5 top-[5.25rem] z-0 sm:left-8 sm:top-24 wide:top-[5.5rem] short:top-[4.25rem]`}
+            >
+              <HeroLine text={headline[0]} delay={INTRO.lineOne} />
+            </motion.span>{' '}
+            <motion.span
+              style={{ x: lineTwoX }}
+              className={`${lineClass} pointer-events-none absolute right-5 bottom-[21.5rem] z-20 min-[360px]:bottom-[20rem] sm:right-8 sm:bottom-[17rem] wide:bottom-[10.25rem] short:bottom-auto short:left-5 short:right-auto short:top-[calc(4.25rem+1.02em)] sm:short:left-8`}
+            >
+              <HeroLine text={headline[1]} delay={INTRO.lineTwo} />
+            </motion.span>
+          </h1>
+
+          <div
+            ref={slotRef}
+            aria-hidden
+            className="absolute inset-x-0 top-[calc(5.25rem+9vw)] bottom-[calc(21.5rem+7vw)] mx-auto w-[88vw] min-[360px]:bottom-[calc(20rem+7vw)] sm:top-[calc(6rem+9vw)] sm:bottom-[calc(17rem+6vw)] wide:top-[calc(5.5rem+min(8.8vw,16svh))] wide:bottom-[11.5rem] wide:w-[50vw] short:inset-x-auto short:right-4 short:top-[4.25rem] short:bottom-3 short:w-[42vw]"
+          />
+          <BlackBox
+            ref={boxRef}
+            logos={logos}
+            mode={status === 'searching' ? 'searching' : status === 'done' ? 'done' : 'idle'}
+            open={open}
+            slot={slotRef}
+            still={reduced}
+            className="absolute inset-0 z-10"
+          />
+
+          <motion.div
+            inert={opened}
+            style={{ opacity: contentOpacity, y: contentY }}
+            className="pointer-events-none absolute inset-x-5 bottom-3 z-20 grid items-end gap-5 sm:inset-x-8 wide:bottom-5 wide:grid-cols-[1fr_minmax(0,460px)_1fr] wide:gap-10 xl:wide:grid-cols-[1fr_minmax(0,580px)_1fr] short:right-auto short:w-[52vw]"
+          >
+            <motion.p
+              {...rise(INTRO.copy)}
+              className="max-w-[46ch] text-[15px] leading-relaxed text-fg-secondary sm:text-lg sm:leading-relaxed wide:max-w-[34ch] wide:pb-9 wide:text-[15px] short:hidden"
+            >
+              {description}
+            </motion.p>
+            <motion.div {...rise(INTRO.search)} className="pointer-events-auto">
               <RoyaltySearch
                 status={status}
                 onSubmit={search}
-                onType={() => recordRef.current?.ripple()}
+                onType={() => boxRef.current?.pulse()}
                 onReset={() => setStatus('idle')}
                 continueHref={continueHref}
-                onBookDemo={onBookDemo}
-                demoHref={demoHref}
               />
-            </div>
-
-            {/* Below lg the record rises from behind the logo strip. From lg it is shown whole. */}
-            <div className="-mx-6 mt-4 h-[min(84vw,520px)] overflow-hidden [mask-image:linear-gradient(#000_78%,transparent)] lg:mx-0 lg:mt-0 lg:h-auto lg:overflow-visible lg:[mask-image:none]">
-              <RecordStage
-                ref={recordRef}
-                societies={societies}
-                societyCount={societyCount}
-                scanning={status === 'searching'}
-                className="mx-auto w-[min(100vw,620px)] lg:-mr-6 lg:ml-auto lg:w-[min(100%+1.5rem,100svh-15rem)] lg:min-w-[440px] 2xl:-mr-20 2xl:w-[min(116%,100svh-15rem)]"
-              />
-            </div>
-          </div>
-
-          <motion.div
-            {...rise(INTRO.needle)}
-            className="relative z-10 border-t border-[hsl(var(--fg-primary)/0.1)] pb-8 pt-6"
-          >
-            <p className="text-sm text-fg-secondary">We reconcile across {societyCount}+ societies</p>
-            <Marquee className="mt-2">
-              {logos.map((logo) => (
-                <div key={logo.name} className="flex h-16 w-[148px] items-center justify-center md:w-[178px]">
-                  <img
-                    src={logo.src}
-                    alt={logo.name}
-                    decoding="async"
-                    className="max-h-full max-w-[70%] object-contain opacity-60 brightness-0 invert transition-opacity duration-200 hover:opacity-100"
-                  />
-                </div>
-              ))}
-            </Marquee>
+            </motion.div>
+            <motion.div
+              {...rise(INTRO.aside)}
+              className="pointer-events-auto -mt-6 flex items-center gap-2.5 whitespace-nowrap text-[13px] text-fg-secondary sm:text-sm wide:mt-0 wide:flex-col wide:items-end wide:pb-9"
+            >
+              <span className="max-[359px]:hidden">Label, publisher or manager?</span>
+              {onBookDemo ? (
+                <button type="button" onClick={onBookDemo} className={demoClass}>
+                  Book a demo
+                </button>
+              ) : (
+                <a href={demoHref} className={demoClass}>
+                  Book a demo
+                </a>
+              )}
+            </motion.div>
           </motion.div>
+
+          {!reduced && (
+            <motion.p
+              style={{ opacity: statementOpacity, y: statementY }}
+              className="pointer-events-none absolute inset-x-5 bottom-[8svh] z-20 mx-auto max-w-[12ch] text-balance text-center text-[min(11vw,12svh)] font-extrabold leading-[0.98] tracking-[-0.04em] wide:max-w-[18ch] wide:text-[min(6.6vw,12svh)] short:bottom-[5svh] short:max-w-[18ch]"
+            >
+              {openStatement}
+            </motion.p>
+          )}
+          <ul className="sr-only">
+            {logos.map((logo) => (
+              <li key={logo.name}>{logo.name}</li>
+            ))}
+          </ul>
         </div>
       </section>
     </MotionConfig>

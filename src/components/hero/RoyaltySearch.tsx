@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { EASE_OUT, INTRO, rise } from './motionPresets'
+import { EASE_OUT } from './motionPresets'
 
 export type SearchStatus = 'idle' | 'searching' | 'done' | 'error'
 
@@ -10,27 +10,16 @@ type RoyaltySearchProps = {
   onType: () => void
   onReset: () => void
   continueHref?: string
-  demoHref?: string
-  onBookDemo?: () => void
 }
 
-const outlineButton =
-  'inline-flex h-9 items-center justify-center whitespace-nowrap rounded-sm border border-[hsl(var(--fg-primary)/0.22)] px-3.5 text-[13px] font-semibold text-fg-primary transition-colors duration-150 hover:border-[hsl(var(--fg-primary)/0.32)] hover:bg-[hsl(var(--surface-3))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--fg-primary))]'
-
-export function RoyaltySearch({
-  status,
-  onSubmit,
-  onType,
-  onReset,
-  continueHref,
-  demoHref,
-  onBookDemo,
-}: RoyaltySearchProps) {
+export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref }: RoyaltySearchProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const messageId = useId()
   const [query, setQuery] = useState('')
   const [invalid, setInvalid] = useState(false)
   const searching = status === 'searching'
+  const view = invalid ? 'invalid' : status
+  const artist = /spotify\.com|^spotify:/.test(query) ? 'your Spotify link' : `“${query.trim()}”`
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -43,18 +32,15 @@ export function RoyaltySearch({
     onSubmit(trimmed)
   }
 
-  const artist = /spotify\.com|^spotify:/.test(query) ? 'your Spotify link' : `“${query.trim()}”`
-  const view = invalid ? 'invalid' : status
-
   return (
-    <div className="mt-8 max-w-xl" aria-busy={searching}>
-      <motion.form
-        {...rise(INTRO.search)}
+    <div aria-busy={searching}>
+      <form
         role="search"
         onSubmit={submit}
-        className="flex flex-col gap-3 sm:flex-row"
+        className="flex flex-col gap-2 rounded-md border border-[hsl(var(--fg-primary)/0.18)] bg-[hsl(var(--surface-1)/0.92)] p-2 transition-[border-color,box-shadow] duration-200 focus-within:border-accent-brand focus-within:shadow-[0_0_0_4px_hsl(var(--accent-brand)/0.22)] sm:flex-row"
       >
-        <div className="group relative flex-1">
+        <label className="relative flex-1">
+          <span className="sr-only">Artist name or Spotify link</span>
           <svg
             aria-hidden
             viewBox="0 0 24 24"
@@ -62,7 +48,7 @@ export function RoyaltySearch({
             stroke="currentColor"
             strokeWidth="2"
             strokeLinecap="round"
-            className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-fg-secondary transition-colors duration-200 group-focus-within:text-fg-primary"
+            className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-fg-secondary"
           >
             <circle cx="11" cy="11" r="7" />
             <path d="m21 21-4.3-4.3" />
@@ -79,20 +65,19 @@ export function RoyaltySearch({
               onType()
             }}
             placeholder="Artist name or Spotify link"
-            aria-label="Artist name or Spotify link"
             aria-invalid={invalid}
             aria-describedby={messageId}
             autoComplete="off"
             spellCheck={false}
             enterKeyHint="search"
-            className="h-[52px] w-full rounded-sm border border-[hsl(var(--fg-primary)/0.16)] bg-[hsl(var(--surface-1))] pl-11 pr-4 text-base text-fg-primary transition-[border-color,box-shadow] duration-200 placeholder:text-fg-secondary focus:border-accent-brand focus:shadow-[0_0_0_4px_hsl(var(--accent-brand)/0.2)] focus:outline-none"
+            className="h-12 w-full bg-transparent pl-11 pr-3 text-base short:pl-10 short:pr-1 text-fg-primary placeholder:text-fg-secondary focus:outline-none md:h-13 xl:text-lg"
           />
-        </div>
+        </label>
         <motion.button
           type="submit"
           disabled={searching}
           whileTap={{ scale: 0.97 }}
-          className="group/cta relative inline-flex h-[52px] items-center justify-center overflow-hidden whitespace-nowrap rounded-sm bg-accent-brand px-7 text-[15px] font-semibold text-[hsl(var(--accent-brand-fg))] transition-colors duration-150 hover:bg-[hsl(var(--accent-brand-press))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--fg-primary))]"
+          className="group/cta relative inline-flex h-12 items-center justify-center overflow-hidden whitespace-nowrap rounded-sm bg-accent-brand px-5 font-semibold short:px-4 short:text-sm xl:px-6 text-[hsl(var(--accent-brand-fg))] transition-colors duration-150 hover:bg-[hsl(var(--accent-brand-press))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--fg-primary))] md:h-13"
         >
           <span
             aria-hidden
@@ -104,52 +89,38 @@ export function RoyaltySearch({
             <span className={`col-start-1 row-start-1 ${searching ? '' : 'invisible'}`}>Searching</span>
           </span>
         </motion.button>
-      </motion.form>
+      </form>
 
-      <motion.div {...rise(INTRO.aside)} id={messageId} aria-live="polite" className="mt-5 min-h-[60px] sm:min-h-9">
+      <div id={messageId} aria-live="polite" className="flex min-h-9 items-center justify-center pt-1 text-center text-sm short:justify-start short:text-left">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={view}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-fg-secondary"
-          >
-            {view === 'idle' && (
-              <>
-                <span>Label, publisher or manager?</span>
-                {onBookDemo ? (
-                  <button type="button" onClick={onBookDemo} className={outlineButton}>
-                    Book a demo
-                  </button>
-                ) : (
-                  <a href={demoHref} className={outlineButton}>
-                    Book a demo
-                  </a>
-                )}
-              </>
-            )}
-            {view === 'invalid' && (
-              <span className="text-fg-primary">Enter an artist name or paste a Spotify link.</span>
-            )}
-            {view === 'searching' && <span>Searching for {artist}</span>}
-            {view === 'error' && (
-              <span className="text-fg-primary">That search didn’t go through. Please try again.</span>
-            )}
-            {view === 'done' && (
-              <>
-                <span>Next, choose your artist profile.</span>
-                {continueHref && (
-                  <a href={continueHref} className={outlineButton}>
-                    See my free estimate
-                  </a>
-                )}
-              </>
-            )}
-          </motion.div>
+          {view !== 'idle' && (
+            <motion.p
+              key={view}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: EASE_OUT }}
+            >
+              {view === 'invalid' && 'Enter an artist name or paste a Spotify link.'}
+              {view === 'searching' && `Searching for ${artist}`}
+              {view === 'error' && 'That search didn’t go through. Please try again.'}
+              {view === 'done' && (
+                <>
+                  Next, choose your artist profile.{' '}
+                  {continueHref && (
+                    <a
+                      href={continueHref}
+                      className="font-semibold underline decoration-accent-brand decoration-2 underline-offset-4 hover:decoration-[hsl(var(--fg-primary))]"
+                    >
+                      See my free estimate
+                    </a>
+                  )}
+                </>
+              )}
+            </motion.p>
+          )}
         </AnimatePresence>
-      </motion.div>
+      </div>
     </div>
   )
 }

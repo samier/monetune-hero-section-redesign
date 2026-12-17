@@ -16,38 +16,33 @@ import jasrac from './assets/societies/jasrac.png'
 import prs from './assets/societies/prs.png'
 import sacem from './assets/societies/sacem.png'
 
-export type Society = {
+export type Logo = {
   name: string
-  territory: string
-  /** Leave out to show the society count instead of a logo. */
-  logo?: string
-  /** Logo width as a share of the node, to balance wide and square marks. */
-  logoScale?: number
+  src: string
+  /** Set to false for logos that are already white artwork. */
+  tint?: boolean
 }
 
-export type Logo = { name: string; src: string }
-
-/** Alternates outer and inner grooves in this order, clockwise. */
-export const RECORD_SOCIETIES: Society[] = [
-  { name: 'PRS for Music', territory: 'United Kingdom', logo: prs, logoScale: 0.5 },
-  { name: 'GEMA', territory: 'Germany', logo: gema, logoScale: 0.46 },
-  { name: 'ASCAP', territory: 'United States', logo: ascap, logoScale: 0.66 },
-  { name: 'JASRAC', territory: 'Japan', logo: jasrac, logoScale: 0.66 },
-  { name: 'SACEM', territory: 'France', logo: sacem, logoScale: 0.58 },
-  { name: '200+ societies', territory: 'Worldwide' },
-]
-
-export const MARQUEE_LOGOS: Logo[] = [
-  { name: 'AACIMH', src: aacimh },
+/**
+ * Societies on the faces of the box. The first ten are used on phones, all
+ * seventeen on wider screens.
+ */
+export const SOCIETY_LOGOS: Logo[] = [
+  { name: 'PRS for Music', src: prs, tint: false },
+  { name: 'ASCAP', src: ascap, tint: false },
+  { name: 'GEMA', src: gema, tint: false },
+  { name: 'SACEM', src: sacem, tint: false },
+  { name: 'JASRAC', src: jasrac, tint: false },
   { name: 'ABRAMUS', src: abramus },
+  { name: 'AKM', src: akm },
   { name: 'ACAM', src: acam },
-  { name: 'ACDAM', src: acdam },
+  { name: 'AGADU', src: agadu },
   { name: 'ACUM', src: acum },
+  { name: 'AACIMH', src: aacimh },
+  { name: 'ACDAM', src: acdam },
   { name: 'ADDAF', src: addaf },
   { name: 'AEI Guatemala', src: aei },
-  { name: 'AGADU', src: agadu },
   { name: 'AKKA-LAA', src: akkaLaa },
-  { name: 'AKM', src: akm },
   { name: 'ALBAUTOR', src: albautor },
   { name: 'AMAR', src: amar },
 ]

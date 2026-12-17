@@ -1,6 +1,7 @@
-# HeroSection
+# HeroSection: the black box
 
-Copy this folder into any React + Tailwind project. It brings its own images and needs one package: `npm i motion`.
+Copy this folder into any React + Tailwind project. It brings its own images and needs two
+packages: `npm i motion three` (and `npm i -D @types/three` for TypeScript).
 
 ```tsx
 import { HeroSection } from './components/hero'
@@ -13,29 +14,36 @@ import { HeroSection } from './components/hero'
 
 | Prop | Default | Notes |
 | --- | --- | --- |
-| `headline` | `Find royalties you’re *owed*.` | Asterisks mark the red, underlined word |
+| `headline` | `['Find royalties', 'you’re *owed*.']` | Two lines. Asterisks mark the red word |
 | `description` | Current homepage copy | |
-| `onSearch` | none | May return a promise. The record plays until it settles, and a rejection shows an error |
+| `openStatement` | `We reconcile across 200+ societies` | Shown once the box has come apart |
+| `onSearch` | none | May return a promise. The box works until it settles, and a rejection shows an error |
 | `continueHref` | none | Link shown after a search |
 | `onBookDemo` / `demoHref` | `/demo` | Use one: a callback for a dialog, or a link |
-| `societies` | PRS, GEMA, ASCAP, JASRAC, SACEM, 200+ | Shown on the record. Six fit best |
-| `societyCount` | `200` | |
-| `logos` | 12 society logos | Scrolling strip |
+| `logos` | 17 society logos | Up to 17. Phones show the first ten when open |
 
 ## Theme
 
-Colours come from the CSS variables and Tailwind colour names monetunes.com already uses
-(`--accent-brand`, `--bg-canvas`, `text-fg-primary` and so on). In another project, copy the
-`:root` and `@theme` blocks from `src/index.css`.
+Colours come from the CSS variables and Tailwind colour names monetunes.com already uses.
+In another project, copy the `:root` and `@theme` blocks from `src/index.css`. The red inside
+the 3D scene is the `RED` constant in `blackBoxScene.ts`.
+
+Copy the two `@custom-variant` lines as well. They switch between the three layouts: stacked
+(any portrait screen), `short:` (phone on its side) and `wide:` (landscape tablet and desktop).
+On Tailwind v3, add `wide` and `short` to `theme.extend.screens` as `raw` media queries instead.
 
 ## Files
 
-- `HeroSection.tsx`: layout and search state
-- `RecordStage.tsx`: spin, drag, tilt, hover and the load sequence
-- `grooveRenderer.ts`: canvas drawing, no React
-- `RecordLabel.tsx`, `SocietyNode.tsx`, `Tonearm.tsx`: parts of the record
-- `RoyaltySearch.tsx`, `HeroHeadline.tsx`, `Marquee.tsx`: everything else on screen
+- `HeroSection.tsx`: layout, search state and scroll story
+- `BlackBox.tsx`: mounts the 3D scene and passes it pointer, scroll and search state
+- `blackBoxScene.ts`: the box itself, in plain Three.js
+- `glowPipeline.ts`: bloom that keeps the canvas transparent
+- `HeroLine.tsx`, `RoyaltySearch.tsx`, `Marquee.tsx`: everything else on screen
 - `data.ts`, `motionPresets.ts`: content and timing
 
-With reduced motion turned on, the record is drawn once and stays still. The frame loop does no
-work while the hero is off screen.
+## Behaviour
+
+- Three.js loads separately, so the headline and search appear without waiting for it.
+- Rendering stops while the hero is off screen, and resolution drops on slow devices.
+- With reduced motion turned on, the box is a still image and the scroll story is skipped.
+- Without WebGL, the headline and search still work.
