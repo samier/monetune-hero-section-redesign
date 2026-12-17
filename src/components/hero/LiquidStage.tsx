@@ -59,12 +59,15 @@ export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(funct
   }, [mode])
 
   useEffect(() => {
-    if (step === stepRef.current) return
+    const previous = stepRef.current
+    if (step === previous) return
     stepRef.current = step
     settling.current = true
     const scene = sceneRef.current
     scene?.hideInk()
     scene?.setCrowded(step !== 'idle')
+    // Take the drops back at once, so none is left over the next step. The chosen photo stays for its result.
+    if (previous !== 'claim' || step === 'idle') scene?.setDocks([])
     // The mark may have a new place in the layout.
     measureRef.current()
     const timer = setTimeout(() => {

@@ -103,9 +103,9 @@ export function ProfileSteps({ calculator, onReset, signUpHref, lineRef, lineCla
         )}
 
         {step === 'claim' && artist && (
-          <Step key="claim" onEnter={enter} delay={artists.length === 1 ? MAKE_ROOM : 0}>
+          <Step key="claim" onEnter={enter} delay={artists.length === 1 ? MAKE_ROOM : 0.12}>
             <div className="flex items-center gap-4">
-              <Portrait artist={artist} rim={!drawn} delay={artists.length === 1 ? 0.85 : 0.35} className="w-[clamp(60px,9.5svh,124px)] shrink-0 wide:w-[clamp(84px,14svh,132px)]" />
+              <Portrait artist={artist} rim={!drawn} delay={artists.length === 1 ? 0.85 : 0.6} className="w-[clamp(60px,9.5svh,124px)] shrink-0 wide:w-[clamp(84px,14svh,132px)]" />
               <p className="min-w-0 text-sm text-fg-secondary sm:text-base">
                 <span className="block truncate">{artist.genres.slice(0, 3).join(', ')}</span>
                 <button type="button" onClick={onReset} disabled={busy} className={`${linkClass} mt-1 disabled:invisible`}>
