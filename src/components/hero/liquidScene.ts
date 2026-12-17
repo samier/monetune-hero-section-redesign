@@ -30,6 +30,9 @@ const random = (seed: number) => {
   return x - Math.floor(x)
 }
 
+/** A round photo on the page that gets a rim of red liquid. */
+export type Dock = { id: string; x: number; y: number; r: number }
+type Docked = Dock & { toX: number; toY: number; toR: number; vx: number; vy: number; held: boolean; leaving: boolean }
 type Satellite = { angle: number; far: number; size: number; pace: number; x: number; y: number; vx: number; vy: number; grow: number }
 type Program = { program: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }
 
@@ -60,11 +63,16 @@ export class LiquidScene {
   private mode: LiquidMode = 'idle'
   private openTarget = 0
   private open = 0
+  /** True while text sits beside the mark, so loose drops stay close to it. */
+  private crowded = false
   private swell = 0
   private swellSpeed = 0
   private nextBeat = 4
   private splashes: number[][] = []
   private readonly satellites: Satellite[] = []
+  private docks: Docked[] = []
+  /** When the printed line started to spread from the mark, and how visible it is. */
+  private ink = { since: IMPACT + 0.05, shown: 1, target: 1 }
   private readonly pointer = { x: 0, y: 0, vx: 0, vy: 0, dropX: 0, dropY: 0, size: 0, active: false, seen: false }
   private readonly logoCount: number
 
@@ -116,6 +124,54 @@ export class LiquidScene {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    if (this.still) this.renderOnce()
+  }
+
+  /** Moves the mark, e.g. while the layout makes room for the next step. */
+  setSlot(slot: LiquidSlot) {
+    this.slot = slot
+  }
+
+  setCrowded(crowded: boolean) {
+    this.crowded = crowded
+  }
+
+  /** Sends a drop out of the mark for each photo. Photos that are gone give theirs back. */
+  setDocks(next: Dock[]) {
+    const { slot } = this
+    for (const dock of this.docks) if (!next.some(({ id }) => id === dock.id)) dock.leaving = true
+    for (const { id, x, y, r } of next) {
+      let dock = this.docks.find((other) => other.id === id)
+      if (!dock) {
+        dock = { id, x: slot.x, y: slot.y, r: slot.size * 0.06, toX: x, toY: y, toR: r, vx: 0, vy: 0, held: false, leaving: false }
+        this.docks.push(dock)
+        this.swellSpeed += 0.05
+      }
+      Object.assign(dock, { toX: x, toY: y, toR: r, leaving: false, held: false })
+      if (this.still) Object.assign(dock, { x, y, r })
+    }
+    if (this.still) {
+      this.docks = this.docks.filter((dock) => !dock.leaving)
+      this.renderOnce()
+    }
+  }
+
+  /** Swells the drop around one photo. */
+  holdDock(id: string | null) {
+    for (const dock of this.docks) {
+      if (dock.id === id && !dock.held) this.splash(dock.x, dock.y, dock.r, -0.7)
+      dock.held = dock.id === id
+    }
+  }
+
+  hideInk() {
+    this.ink.target = 0
+  }
+
+  /** Washes the printed line in, on a wave from the mark. */
+  revealInk() {
+    this.ink = { since: this.time, shown: 1, target: 1 }
+    if (this.landed) this.splash(this.slot.x, this.slot.y, this.slot.size * 0.2, -2.2)
     if (this.still) this.renderOnce()
   }
 
@@ -325,7 +381,13 @@ export class LiquidScene {
     const { slot, time, open } = this
     // To the left and right of the big drop, clear of the menu and the headline.
     const side = Math.cos(drop.angle) < 0 ? -1 : 1
-    const far = slot.size * (drop.far + open * 1.6)
+    const far = slot.size * ((this.crowded ? 0.54 + (drop.far - 0.6) * 0.24 : drop.far) + open * 1.6)
+    if (this.crowded && this.width > this.height) {
+      // The text has one side of the mark, so the loose drops curve around the other.
+      const away = slot.x < this.width / 2 ? -1 : 1
+      const turn = (drop.angle / (Math.PI * 2 + 0.5) - 0.5) * Math.PI * 0.9 + Math.sin(time * drop.pace * 3 + drop.angle) * 0.08
+      return { x: Math.min(this.width - 18, Math.max(18, slot.x + away * Math.cos(turn) * far)), y: slot.y + Math.sin(turn) * far }
+    }
     const x = slot.x + side * far + Math.sin(time * drop.pace * 4 + drop.angle * 3) * slot.size * 0.07
     return {
       x: open > 0.05 ? x : Math.min(this.width - 18, Math.max(18, x)),
@@ -338,6 +400,7 @@ export class LiquidScene {
     const { time, slot, pointer } = this
     const follow = (rate: number) => 1 - Math.exp(-dt * rate)
     this.open += (this.openTarget - this.open) * follow(7)
+    this.ink.shown += (this.ink.target - this.ink.shown) * follow(14)
 
     if (!this.landed && time > IMPACT) {
       this.landed = true
@@ -355,6 +418,7 @@ export class LiquidScene {
     this.swell = Math.min(0.026, this.swell + this.swellSpeed * dt)
 
     this.moveSatellites(dt)
+    this.moveDocks(dt)
 
     const reach = pointer.active && this.open < 0.5 ? Math.min(30, slot.size * 0.06) : 0
     pointer.size += (reach - pointer.size) * follow(6)
@@ -370,6 +434,25 @@ export class LiquidScene {
         this.stepWater()
       }
     }
+  }
+
+  private moveDocks(dt: number) {
+    const { slot } = this
+    for (const dock of this.docks) {
+      const toX = dock.leaving ? slot.x : dock.toX
+      const toY = dock.leaving ? slot.y : dock.toY
+      const toR = dock.leaving ? slot.size * 0.05 : dock.toR * (dock.held ? 1.09 : 1)
+      dock.vx += ((toX - dock.x) * 62 - dock.vx * 13) * dt
+      dock.vy += ((toY - dock.y) * 62 - dock.vy * 13) * dt
+      dock.x += dock.vx * dt
+      dock.y += dock.vy * dt
+      dock.r += (toR - dock.r) * (1 - Math.exp(-dt * 7))
+    }
+    this.docks = this.docks.filter((dock) => {
+      const back = dock.leaving && Math.hypot(dock.x - slot.x, dock.y - slot.y) < slot.size * 0.25
+      if (back) this.swellSpeed += 0.06
+      return !back
+    })
   }
 
   private moveSatellites(dt: number) {
@@ -391,7 +474,9 @@ export class LiquidScene {
           // Collected: the mark swells, and the next drop comes in from off stage.
           this.swellSpeed += 0.03
           this.splash(drop.x, drop.y, 20, -0.8)
-          const angle = random(time * 13 + index) * Math.PI * 2
+          // From any side, or only from the side without text.
+          const spread = random(time * 13 + index) * Math.PI
+          const angle = !this.crowded ? spread * 2 : this.width > this.height && slot.x < this.width / 2 ? spread + Math.PI / 2 : this.width > this.height ? spread - Math.PI / 2 : spread + Math.PI
           const far = Math.max(this.width, this.height) * 0.62
           Object.assign(drop, { x: slot.x + Math.cos(angle) * far, y: slot.y + Math.sin(angle) * far, vx: 0, vy: 0 })
         }
@@ -437,6 +522,7 @@ export class LiquidScene {
     }
     const fade = 1 - ease(clamp((open - 0.75) * 4)) * 0.35
     for (const drop of this.satellites) addDrop(drop.x, drop.y, drop.size * slot.size * drop.grow * fade, 1.5)
+    for (const dock of this.docks) addDrop(dock.x, dock.y, dock.r * fade, 0.25)
     if (pointer.size > 0.5) addDrop(pointer.dropX, pointer.dropY, pointer.size, 2.2)
     const stones = this.placeStones(addDrop)
 
@@ -445,7 +531,7 @@ export class LiquidScene {
     const small = slot.size * 0.16 * easeOut(clamp(time / IMPACT))
     const radius = lerp(small, slot.size * 0.47, form) * (1 + this.swell * 4) * (1 - melt)
     const logo = (this.still ? 1 : ease(clamp((time - IMPACT - 0.25) * 2.5))) * (1 - ease(clamp(open * 9 - 0.1)))
-    const reveal = this.still ? 1e5 : Math.max(0, time - IMPACT - 0.05) * Math.max(this.width, this.height) * 0.95
+    const reveal = this.still ? 1e5 : Math.max(0, time - this.ink.since) * Math.max(this.width, this.height) * 0.95
 
     gl.useProgram(stage.program)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
@@ -469,7 +555,7 @@ export class LiquidScene {
       gl.uniform4fv(stage.at('stones'), stones.flatMap((stone) => [stone.x, stone.y, stone.r, stone.fill]))
       gl.uniform2fv(stage.at('stoneInfo'), stones.flatMap((stone) => [stone.depth, stone.logo]))
     }
-    gl.uniform4f(stage.at('inkState'), 1 - ease(clamp(open * 5 - 0.1)), reveal, ease(clamp((open - 0.6) * 4)), 0)
+    gl.uniform4f(stage.at('inkState'), this.ink.shown * (1 - ease(clamp(open * 5 - 0.1))), reveal, ease(clamp((open - 0.6) * 4)), 0)
     gl.uniform1f(stage.at('dark'), this.tone === 'dark' ? 1 : 0)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }

@@ -1,9 +1,14 @@
-import { MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react'
+import { MotionConfig, animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
+import { useRoyaltyCalculator, type CalculatorApi } from './calculator'
 import { SOCIETY_LOGOS, type Logo } from './data'
+import { demoCalculator } from './demoCalculator'
+import { linkClass } from './fieldStyles'
 import { LiquidStage, type LiquidStageHandle } from './LiquidStage'
-import { INTRO, rise } from './motionPresets'
-import { RoyaltySearch, type SearchStatus } from './RoyaltySearch'
+import { EASE_OUT, INTRO, rise } from './motionPresets'
+import { ProfileSteps } from './ProfileSteps'
+import { withRed } from './richText'
+import { RoyaltySearch } from './RoyaltySearch'
 
 export type HeroSectionProps = {
   /** Asterisks mark the red word. */
@@ -14,31 +19,14 @@ export type HeroSectionProps = {
   logos?: Logo[]
   /** Black or white liquid. The text follows. */
   tone?: 'dark' | 'light'
-  /** Runs the real search. The liquid keeps collecting until the promise settles. */
-  onSearch?: (query: string) => void | Promise<void>
-  /** Where the follow-up link goes after a search. Leave out to hide it. */
-  continueHref?: string
+  /** Finds artists and works out estimates. Uses made-up demo data until you pass your own. */
+  calculator?: CalculatorApi
+  /** Where "Start collecting" goes. */
+  signUpHref?: string
   /** Use onBookDemo to open a dialog, or demoHref for a plain link. */
   onBookDemo?: () => void
   demoHref?: string
 }
-
-/** Shortest time a search takes on screen, in milliseconds. */
-const MIN_SEARCH = 2800
-
-const demoClass =
-  'font-semibold text-fg-primary underline decoration-[hsl(var(--fg-primary)/0.3)] decoration-2 underline-offset-4 transition-colors duration-150 hover:decoration-accent-brand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[hsl(var(--fg-primary))]'
-
-const withRed = (text: string) =>
-  text.split('*').map((part, index) =>
-    index % 2 ? (
-      <span key={index} className="text-accent-brand">
-        {part}
-      </span>
-    ) : (
-      part
-    ),
-  )
 
 export function HeroSection({
   headline = 'Find royalties you’re *owed*.',
@@ -46,8 +34,8 @@ export function HeroSection({
   statement = 'We reconcile across *200+* societies',
   logos = SOCIETY_LOGOS,
   tone = 'dark',
-  onSearch,
-  continueHref,
+  calculator: api = demoCalculator,
+  signUpHref = '/signup',
   onBookDemo,
   demoHref = '/demo',
 }: HeroSectionProps) {
@@ -57,34 +45,35 @@ export function HeroSection({
   const headlineRef = useRef<HTMLHeadingElement>(null)
   const statementRef = useRef<HTMLParagraphElement>(null)
   const stageRef = useRef<LiquidStageHandle>(null)
-  const mounted = useRef(true)
-  const [status, setStatus] = useState<SearchStatus>('idle')
+  const lineRef = useRef<HTMLParagraphElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const calculator = useRoyaltyCalculator(api)
+  const { step, busy } = calculator
+  const engaged = step !== 'idle'
   const [opened, setOpened] = useState(false)
   // The page only paints its own headline when the liquid cannot.
   const [painted, setPainted] = useState(true)
-  const story = !still && painted
+  // Scrolling must not carry off a form that is being filled in.
+  const story = !still && painted && !engaged
 
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] })
   const open = useTransform(scrollYProgress, [0.03, 0.7], [0, story ? 1 : 0])
-  const contentOpacity = useTransform(open, [0, 0.16], [1, 0])
+  // 1 once the search has made way for the profile steps.
+  const away = useMotionValue(0)
+  const contentOpacity = useTransform(() => Math.max(0, 1 - open.get() / 0.16) * (1 - away.get()))
   const contentY = useTransform(open, [0, 0.16], [0, 40])
   useMotionValueEvent(open, 'change', (value) => setOpened(value > 0.12))
 
   useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+    const controls = animate(away, engaged ? 1 : 0, { duration: still ? 0 : 0.35, delay: engaged || still ? 0 : 0.35, ease: EASE_OUT })
+    return () => controls.stop()
+  }, [away, engaged, still])
 
-  const search = async (query: string) => {
-    setStatus('searching')
-    try {
-      await Promise.all([onSearch?.(query), new Promise((resolve) => setTimeout(resolve, MIN_SEARCH))])
-      if (mounted.current) setStatus('done')
-    } catch {
-      if (mounted.current) setStatus('error')
-    }
+  const reset = () => {
+    calculator.reset()
+    // The search is inert until the next render.
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
   }
 
   const inkClass = painted ? '[-webkit-text-fill-color:transparent]' : ''
@@ -100,31 +89,35 @@ export function HeroSection({
           <div
             ref={slotRef}
             aria-hidden
-            className="absolute inset-x-0 top-5 bottom-[calc(18.5rem+30vw)] mx-auto w-[74vw] sm:bottom-[calc(15.75rem+29vw)] wide:top-7 wide:bottom-[calc(9.5rem+min(8.4vw,17svh))] wide:w-[60vw] short:inset-x-auto short:right-[7vw] short:top-5 short:bottom-5 short:w-[34vw]"
+            className={`absolute inset-x-0 top-5 mx-auto ${engaged ? 'h-[27svh] w-[74vw] sm:h-[38svh] wide:inset-x-auto wide:inset-y-10 wide:left-[5vw] wide:h-auto wide:w-[38vw] short:h-auto' : 'bottom-[calc(18.5rem+30vw)] w-[74vw] sm:bottom-[calc(15.75rem+29vw)] wide:top-7 wide:bottom-[calc(9.5rem+min(8.4vw,17svh))] wide:w-[60vw]'} short:inset-x-auto short:right-[7vw] short:top-5 short:bottom-5 short:w-[34vw]`}
           />
           <LiquidStage
             ref={stageRef}
             logos={logos}
             tone={tone}
-            mode={status === 'searching' ? 'searching' : status === 'done' ? 'done' : 'idle'}
+            mode={busy ? 'searching' : step === 'result' ? 'done' : 'idle'}
             open={open}
             slot={slotRef}
+            step={step}
             headline={headlineRef}
+            line={lineRef}
+            panel={panelRef}
             statement={statementRef}
             still={still}
             onReady={setPainted}
             className="absolute inset-0"
           />
 
-          <h1
+          <motion.h1
             ref={headlineRef}
+            style={painted ? undefined : { opacity: contentOpacity }}
             className={`pointer-events-none absolute inset-x-5 bottom-[16.75rem] text-[14.4vw] font-semibold leading-[0.94] tracking-[-0.06em] sm:inset-x-8 sm:bottom-[14.25rem] wide:bottom-[8.75rem] wide:whitespace-nowrap wide:text-center wide:text-[min(8.15vw,18svh)] wide:leading-none short:bottom-auto short:right-auto short:top-6 short:w-[50vw] short:text-[min(6.9vw,17svh)] ${inkClass}`}
           >
             {withRed(headline)}
-          </h1>
+          </motion.h1>
 
           <motion.div
-            inert={opened}
+            inert={opened || engaged}
             style={{ opacity: contentOpacity, y: contentY }}
             className="pointer-events-none absolute inset-x-5 bottom-2 grid gap-5 sm:inset-x-8 sm:bottom-4 wide:bottom-3 wide:grid-cols-[minmax(0,1fr)_minmax(0,600px)] wide:items-start wide:gap-12 short:right-auto short:w-[50vw]"
           >
@@ -134,22 +127,20 @@ export function HeroSection({
             >
               {description}
             </motion.p>
-            <motion.div {...rise(INTRO.search)} className="pointer-events-auto">
+            <motion.div {...rise(INTRO.search)} className={engaged ? '' : 'pointer-events-auto'}>
               <RoyaltySearch
-                status={status}
-                onSubmit={search}
+                calculator={calculator}
+                inputRef={inputRef}
                 onType={() => stageRef.current?.pulse()}
-                onReset={() => setStatus('idle')}
-                continueHref={continueHref}
                 aside={
                   <>
                     Label, publisher or manager?{' '}
                     {onBookDemo ? (
-                      <button type="button" onClick={onBookDemo} className={demoClass}>
+                      <button type="button" onClick={onBookDemo} className={linkClass}>
                         Book a demo
                       </button>
                     ) : (
-                      <a href={demoHref} className={demoClass}>
+                      <a href={demoHref} className={linkClass}>
                         Book a demo
                       </a>
                     )}
@@ -159,7 +150,23 @@ export function HeroSection({
             </motion.div>
           </motion.div>
 
-          {story && (
+          <div
+            className="pointer-events-none absolute inset-x-5 bottom-4 top-[calc(27svh+1.75rem)] flex flex-col justify-center sm:inset-x-8 sm:top-[calc(38svh+2rem)] wide:inset-x-auto wide:inset-y-0 wide:right-[5vw] wide:w-[min(44vw,640px)] short:inset-y-0 short:right-auto short:w-[50vw]"
+          >
+            <div ref={panelRef} className={engaged ? 'pointer-events-auto' : ''}>
+              <ProfileSteps
+                calculator={calculator}
+                onReset={reset}
+                signUpHref={signUpHref}
+                lineRef={lineRef}
+                lineClassName={`font-semibold tracking-[-0.06em] ${inkClass}`}
+                drawn={painted}
+                onHover={(artist) => stageRef.current?.hold(artist?.id ?? null)}
+              />
+            </div>
+          </div>
+
+          {!still && painted && (
             <p
               ref={statementRef}
               className={`pointer-events-none absolute inset-x-0 top-[53%] mx-auto max-w-[9ch] -translate-y-1/2 text-center text-[9vw] font-semibold leading-[0.95] tracking-[-0.055em] wide:max-w-[13ch] wide:text-[min(6.4vw,12svh)] short:max-w-[13ch] short:text-[10.5svh] ${inkClass}`}

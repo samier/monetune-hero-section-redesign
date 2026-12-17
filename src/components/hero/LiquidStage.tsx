@@ -1,13 +1,16 @@
-import type { MotionValue } from 'motion/react'
+import { animate, type MotionValue } from 'motion/react'
 import { forwardRef, useEffect, useImperativeHandle, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import mark from './assets/monetunes-mark.png'
 import type { Logo } from './data'
-import { LiquidScene, type LiquidMode, type LiquidTone } from './liquidScene'
+import { LiquidScene, type LiquidMode, type LiquidSlot, type LiquidTone } from './liquidScene'
+import { EASE_GLIDE } from './motionPresets'
 import { printInk } from './printInk'
 
 export type LiquidStageHandle = {
   /** Sends one beat through the liquid, e.g. on each keystroke. */
   pulse: () => void
+  /** Swells the drop around one artist's photo. */
+  hold: (id: string | null) => void
 }
 
 type LiquidStageProps = {
@@ -18,8 +21,13 @@ type LiquidStageProps = {
   open: MotionValue<number>
   /** Empty element that marks where the mark sits in the layout. */
   slot: RefObject<HTMLElement | null>
-  /** Text the liquid takes over drawing. */
+  /** Names the current step. On a change, the liquid prints the new step's line. */
+  step: string
+  /** Text the liquid takes over drawing: the headline, and the big line of a later step. */
   headline: RefObject<HTMLElement | null>
+  line: RefObject<HTMLElement | null>
+  /** Holds the later steps. Photos in it, marked with data-artist, get a rim of liquid. */
+  panel: RefObject<HTMLElement | null>
   statement: RefObject<HTMLElement | null>
   /** Draws one still frame instead of animating. */
   still: boolean
@@ -28,23 +36,46 @@ type LiquidStageProps = {
   className?: string
 }
 
+/** Lets the layout settle before a new line is measured and printed, in milliseconds. */
+const INK_DELAY = 420
+
 /** Controls sit on top of the liquid, so the pointer drop hides while it is over them. */
 const CONTROLS = 'a, button, input, form, header'
 
 export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(function LiquidStage(
-  { logos, mode, tone, open, slot, headline, statement, still, onReady, className = '' },
+  { logos, mode, tone, open, slot, step, headline, line, panel, statement, still, onReady, className = '' },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<LiquidScene | null>(null)
   const modeRef = useRef(mode)
+  const stepRef = useRef(step)
+  const settling = useRef(false)
+  const measureRef = useRef<() => void>(() => {})
 
-  useImperativeHandle(ref, () => ({ pulse: () => sceneRef.current?.pulse() }), [])
+  useImperativeHandle(ref, () => ({ pulse: () => sceneRef.current?.pulse(), hold: (id) => sceneRef.current?.holdDock(id) }), [])
 
   useEffect(() => {
     modeRef.current = mode
     sceneRef.current?.setMode(mode)
   }, [mode])
+
+  useEffect(() => {
+    if (step === stepRef.current) return
+    stepRef.current = step
+    settling.current = true
+    const scene = sceneRef.current
+    scene?.hideInk()
+    scene?.setCrowded(step !== 'idle')
+    // The mark may have a new place in the layout.
+    measureRef.current()
+    const timer = setTimeout(() => {
+      settling.current = false
+      measureRef.current()
+      scene?.revealInk()
+    }, INK_DELAY)
+    return () => clearTimeout(timer)
+  }, [step])
 
   useEffect(() => {
     const host = hostRef.current
@@ -64,23 +95,58 @@ export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(funct
     host.append(scene.canvas)
     scene.setMode(modeRef.current)
     scene.setOpen(open.get())
+    scene.setCrowded(stepRef.current !== 'idle')
 
     const sheet = document.createElement('canvas')
+    let place: LiquidSlot | null = null
+    let glide: ReturnType<typeof animate> | undefined
+    let last = { width: 0, height: 0 }
+    const moveTo = (to: LiquidSlot) => {
+      const from = place
+      if (from && Math.hypot(from.x - to.x, from.y - to.y, from.size - to.size) < 1) return
+      glide?.stop()
+      glide = animate(0, 1, {
+        duration: 1.1,
+        ease: EASE_GLIDE,
+        onUpdate: (t) => {
+          const mix = (a: number, b: number) => a + (b - a) * t
+          place = from ? { x: mix(from.x, to.x), y: mix(from.y, to.y), size: mix(from.size, to.size) } : to
+          scene.setSlot(place)
+        },
+      })
+    }
     const measure = () => {
       const frame = host.getBoundingClientRect()
       const box = slot.current?.getBoundingClientRect()
       if (!box || !frame.width || cancelled) return
-      scene.resize(frame.width, frame.height, {
+      const to = {
         x: box.left - frame.left + box.width / 2,
         y: box.top - frame.top + box.height / 2,
         size: Math.min(box.width, box.height),
-      })
-      for (const [name, source] of [['ink', headline.current], ['statement', statement.current]] as const) {
+      }
+      // A new stage size jumps to its place. A new step in the layout glides there.
+      if (still || frame.width !== last.width || frame.height !== last.height) {
+        glide?.stop()
+        place = to
+        last = { width: frame.width, height: frame.height }
+        scene.resize(frame.width, frame.height, to)
+      } else moveTo(to)
+      if (settling.current) return
+      const photos = panel.current?.querySelectorAll<HTMLElement>('[data-artist]') ?? []
+      scene.setDocks(
+        Array.from(photos, (photo) => {
+          const round = photo.getBoundingClientRect()
+          return { id: photo.dataset.artist!, x: round.left - frame.left + round.width / 2, y: round.top - frame.top + round.height / 2, r: round.width / 2 }
+        }),
+      )
+      const current = stepRef.current === 'idle' ? headline.current : line.current
+      for (const [name, source] of [['ink', current], ['statement', statement.current]] as const) {
         if (!source) continue
         printInk(sheet, source, frame, scene.inkDensity)
         scene.setInk(name, sheet)
       }
     }
+    measureRef.current = measure
     const resizes = new ResizeObserver(measure)
     const views = new IntersectionObserver(([entry]) => (entry.isIntersecting ? scene.start() : scene.stop()))
     const stopOpen = open.on('change', (value) => scene.setOpen(value))
@@ -95,6 +161,7 @@ export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(funct
         measure()
         resizes.observe(host)
         if (slot.current) resizes.observe(slot.current)
+        if (panel.current) resizes.observe(panel.current)
         views.observe(host)
         onReady(true)
       })
@@ -113,6 +180,7 @@ export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(funct
 
     return () => {
       cancelled = true
+      glide?.stop()
       resizes.disconnect()
       views.disconnect()
       stopOpen()
@@ -121,7 +189,7 @@ export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(funct
       scene.dispose()
       sceneRef.current = null
     }
-  }, [logos, tone, open, slot, headline, statement, still, onReady])
+  }, [logos, tone, open, slot, headline, line, panel, statement, still, onReady])
 
   const at = (event: ReactPointerEvent) => {
     const frame = event.currentTarget.getBoundingClientRect()

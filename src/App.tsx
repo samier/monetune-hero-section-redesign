@@ -9,7 +9,7 @@ export default function App() {
       <main>
         <HeroSection
           demoHref="https://www.monetunes.com"
-          continueHref="https://www.monetunes.com/free-royalty-calculator"
+          signUpHref="https://app.monetunes.com/signup"
         />
         <ArtistLineup />
       </main>
