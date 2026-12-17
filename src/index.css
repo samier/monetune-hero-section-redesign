@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+/* Same token names and values as monetunes.com, so components move across unchanged. */
+:root {
+  --bg-canvas: 0 0% 4%;
+  --surface-1: 0 0% 8%;
+  --surface-2: 0 0% 10%;
+  --surface-3: 0 0% 13%;
+  --fg-primary: 0 0% 98%;
+  --fg-secondary: 0 0% 72%;
+  --fg-muted: 0 0% 50%;
+  --accent-brand: 351 78% 47%;
+  --accent-brand-fg: 0 0% 100%;
+  --accent-brand-press: 351 78% 38%;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: hsl(var(--bg-canvas));
+  --color-surface-2: hsl(var(--surface-2));
+  --color-fg-primary: hsl(var(--fg-primary));
+  --color-fg-secondary: hsl(var(--fg-secondary));
+  --color-fg-muted: hsl(var(--fg-muted));
+  --color-accent-brand: hsl(var(--accent-brand));
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-color: hsl(0 0% 24%) hsl(var(--bg-canvas));
+  }
+  body {
+    @apply bg-canvas font-sans text-fg-primary antialiased;
+  }
+  ::selection {
+    background: hsl(var(--accent-brand));
+    color: hsl(var(--accent-brand-fg));
+  }
+  button:not(:disabled),
+  [role='button'] {
+    cursor: pointer;
+  }
+}
