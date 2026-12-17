@@ -137,7 +137,6 @@ export function HeroSection({
               <RoyaltySearch
                 calculator={calculator}
                 inputRef={inputRef}
-                onType={() => boxRef.current?.pulse()}
               />
             </motion.div>
             <motion.div
