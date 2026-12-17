@@ -131,7 +131,6 @@ export function HeroSection({
               <RoyaltySearch
                 calculator={calculator}
                 inputRef={inputRef}
-                onType={() => stageRef.current?.pulse()}
                 aside={
                   <>
                     Label, publisher or manager?{' '}

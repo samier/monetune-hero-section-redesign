@@ -7,8 +7,6 @@ import { EASE_GLIDE } from './motionPresets'
 import { printInk } from './printInk'
 
 export type LiquidStageHandle = {
-  /** Sends one beat through the liquid, e.g. on each keystroke. */
-  pulse: () => void
   /** Swells the drop around one artist's photo. */
   hold: (id: string | null) => void
 }
@@ -53,7 +51,7 @@ export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(funct
   const settling = useRef(false)
   const measureRef = useRef<() => void>(() => {})
 
-  useImperativeHandle(ref, () => ({ pulse: () => sceneRef.current?.pulse(), hold: (id) => sceneRef.current?.holdDock(id) }), [])
+  useImperativeHandle(ref, () => ({ hold: (id) => sceneRef.current?.holdDock(id) }), [])
 
   useEffect(() => {
     modeRef.current = mode

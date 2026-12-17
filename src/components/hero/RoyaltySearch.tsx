@@ -7,12 +7,11 @@ import { EASE_OUT } from './motionPresets'
 type RoyaltySearchProps = {
   calculator: Calculator
   inputRef: RefObject<HTMLInputElement | null>
-  onType: () => void
   /** Shown under the field until there is a message to show. */
   aside?: ReactNode
 }
 
-export function RoyaltySearch({ calculator, inputRef, onType, aside }: RoyaltySearchProps) {
+export function RoyaltySearch({ calculator, inputRef, aside }: RoyaltySearchProps) {
   const { query, setQuery, step, busy, error } = calculator
   const messageId = useId()
   const [invalid, setInvalid] = useState(false)
@@ -61,7 +60,6 @@ export function RoyaltySearch({ calculator, inputRef, onType, aside }: RoyaltySe
               setQuery(event.target.value)
               setInvalid(false)
               calculator.clearError()
-              onType()
             }}
             placeholder="Artist name or Spotify link"
             aria-invalid={invalid}

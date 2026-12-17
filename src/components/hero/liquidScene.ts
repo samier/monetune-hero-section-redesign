@@ -218,12 +218,6 @@ export class LiquidScene {
     this.openTarget = open
   }
 
-  /** One beat, e.g. on each keystroke. */
-  pulse() {
-    this.swellSpeed += 0.12
-    this.splash(this.slot.x, this.slot.y, this.slot.size * 0.16, -0.5)
-  }
-
   point(x: number, y: number) {
     const { pointer } = this
     if (pointer.seen) {
