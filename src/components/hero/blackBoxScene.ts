@@ -32,6 +32,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import type { Logo } from './data'
 import { GlowPipeline } from './glowPipeline'
+import type { StageFrame } from './stageField'
 
 /**
  * The black box: a shell of dark blocks around the red Monetunes cube.
@@ -44,7 +45,13 @@ export type BoxMode = 'idle' | 'searching' | 'done'
 /** Where the box sits inside the canvas, in CSS pixels. */
 export type BoxSlot = { x: number; y: number; size: number }
 
-type Options = { logos: Logo[]; mark: string; still: boolean }
+type Options = {
+  logos: Logo[]
+  mark: string
+  still: boolean
+  /** Called after each drawn frame, so the arena behind stays in step. */
+  onFrame?: (frame: StageFrame) => void
+}
 
 const GRID = 5
 const HALF = (GRID - 1) / 2
@@ -104,6 +111,7 @@ export class BlackBoxScene {
   private readonly coreLight = new PointLight('#ff1226', 0, 0, 1.7)
   private readonly embers: Points<BufferGeometry, ShaderMaterial>
   private readonly still: boolean
+  private readonly onFrame?: (frame: StageFrame) => void
 
   private width = 1
   private height = 1
@@ -121,6 +129,7 @@ export class BlackBoxScene {
   private burst = 0
   private heat = 0
   private wave = 99
+  private ring = 99
   private turnState: Turn | null = null
   private turnCount = 0
   private turnWait = INTRO_SECONDS + 0.2
@@ -132,8 +141,9 @@ export class BlackBoxScene {
   private dragging = false
   private readonly pointer = { x: 0, y: 0, strength: 0, target: 0, lookX: 0, lookY: 0 }
 
-  constructor({ logos, mark, still }: Options) {
+  constructor({ logos, mark, still, onFrame }: Options) {
     this.still = still
+    this.onFrame = onFrame
     this.renderer = new WebGLRenderer({
       canvas: this.canvas,
       alpha: true,
@@ -205,7 +215,9 @@ export class BlackBoxScene {
 
   setMode(mode: BoxMode) {
     this.mode = mode
-    if (mode !== 'idle') this.turnWait = 0
+    if (mode === 'idle') return
+    this.turnWait = 0
+    this.ring = 0
   }
 
   setOpen(open: number) {
@@ -215,6 +227,7 @@ export class BlackBoxScene {
   /** Sends a wave up through the layers, e.g. on each keystroke. */
   pulse() {
     this.wave = -HALF - 1
+    if (this.ring > 0.25) this.ring = 0
     this.heat = Math.min(1.4, this.heat + 0.5)
   }
 
@@ -230,6 +243,7 @@ export class BlackBoxScene {
 
   grab(active: boolean) {
     this.dragging = active
+    if (active) this.ring = 0
   }
 
   drag(dx: number, dy: number) {
@@ -484,6 +498,8 @@ export class BlackBoxScene {
     this.burst += (burstTarget - this.burst) * follow(burstTarget ? 5 : 3)
     this.heat += ((busy ? 1 : 0) - this.heat) * follow(2.2)
     this.wave += dt * 11
+    this.ring += dt
+    if (busy && this.ring > 0.95) this.ring = 0
     pointer.strength += (pointer.target - pointer.strength) * follow(5)
     pointer.lookX += (pointer.x * pointer.strength - pointer.lookX) * follow(3)
     pointer.lookY += (pointer.y * pointer.strength - pointer.lookY) * follow(3)
@@ -523,6 +539,22 @@ export class BlackBoxScene {
     embers.flow.value = ignite * clamp(0.3 + this.heat * 0.6 + this.burst * 0.7 + open * 0.6)
     embers.size.value = 4.2 * this.quality * Math.max(0.75, this.unit / 62)
     this.glow.render(this.scene, camera, time)
+    this.onFrame?.({
+      time,
+      width: this.width,
+      height: this.height,
+      quality: this.quality,
+      x: this.width / 2 + box.position.x * this.unit,
+      y: this.height / 2 - box.position.y * this.unit,
+      power,
+      heat: this.heat,
+      burst: this.burst,
+      open,
+      ring: this.ring,
+      pointerX: pointer.lookX,
+      pointerY: pointer.lookY,
+      pointerStrength: pointer.strength,
+    })
   }
 
   /** Puzzle moves: one slab turns a quarter, then the result becomes the new resting state. */

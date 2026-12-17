@@ -27,6 +27,7 @@ export const BlackBox = forwardRef<BlackBoxHandle, BlackBoxProps>(function Black
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const arenaRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<BlackBoxScene | null>(null)
   const modeRef = useRef(mode)
 
@@ -39,14 +40,18 @@ export const BlackBox = forwardRef<BlackBoxHandle, BlackBoxProps>(function Black
 
   useEffect(() => {
     const host = hostRef.current
-    if (!host) return
+    const arena = arenaRef.current
+    if (!host || !arena) return
     let cancelled = false
     let cleanUp = () => {}
 
-    import('./blackBoxScene')
-      .then(({ BlackBoxScene }) => {
+    Promise.all([import('./blackBoxScene'), import('./stageField')])
+      .then(([{ BlackBoxScene }, { StageField }]) => {
         if (cancelled) return
-        const scene = new BlackBoxScene({ logos, mark, still })
+        const field = new StageField()
+        field.canvas.className = 'block size-full'
+        arena.append(field.canvas)
+        const scene = new BlackBoxScene({ logos, mark, still, onFrame: (frame) => field.render(frame) })
         sceneRef.current = scene
         scene.canvas.className = 'block size-full'
         host.append(scene.canvas)
@@ -90,6 +95,7 @@ export const BlackBox = forwardRef<BlackBoxHandle, BlackBoxProps>(function Black
           window.removeEventListener('pointermove', move)
           document.documentElement.removeEventListener('pointerleave', leave)
           scene.dispose()
+          field.dispose()
           sceneRef.current = null
         }
       })
@@ -116,27 +122,35 @@ export const BlackBox = forwardRef<BlackBoxHandle, BlackBoxProps>(function Black
   }
 
   return (
-    <div
-      ref={hostRef}
-      aria-hidden
-      className={`cursor-grab touch-pan-y select-none active:cursor-grabbing ${className}`}
-      onPointerDown={(event) => {
-        if (still || event.button !== 0) return
-        event.currentTarget.setPointerCapture(event.pointerId)
-        lastPoint.current = { x: event.clientX, y: event.clientY }
-        sceneRef.current?.grab(true)
-        // A finger opens the box where it touches, as the mouse does on hover.
-        if (event.pointerType !== 'mouse') touch(event)
-      }}
-      onPointerMove={(event) => {
-        const last = lastPoint.current
-        if (!last) return
-        if (event.pointerType !== 'mouse') touch(event)
-        sceneRef.current?.drag(event.clientX - last.x, event.clientY - last.y)
-        lastPoint.current = { x: event.clientX, y: event.clientY }
-      }}
-      onPointerUp={release}
-      onPointerCancel={release}
-    />
+    <>
+      {/* Fades out at the bottom, so the arena melts into the next section. */}
+      <div
+        ref={arenaRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 after:absolute after:inset-x-0 after:bottom-0 after:h-[18svh] after:bg-linear-to-t after:from-canvas after:to-transparent"
+      />
+      <div
+        ref={hostRef}
+        aria-hidden
+        className={`cursor-grab touch-pan-y select-none active:cursor-grabbing ${className}`}
+        onPointerDown={(event) => {
+          if (still || event.button !== 0) return
+          event.currentTarget.setPointerCapture(event.pointerId)
+          lastPoint.current = { x: event.clientX, y: event.clientY }
+          sceneRef.current?.grab(true)
+          // A finger opens the box where it touches, as the mouse does on hover.
+          if (event.pointerType !== 'mouse') touch(event)
+        }}
+        onPointerMove={(event) => {
+          const last = lastPoint.current
+          if (!last) return
+          if (event.pointerType !== 'mouse') touch(event)
+          sceneRef.current?.drag(event.clientX - last.x, event.clientY - last.y)
+          lastPoint.current = { x: event.clientX, y: event.clientY }
+        }}
+        onPointerUp={release}
+        onPointerCancel={release}
+      />
+    </>
   )
 })

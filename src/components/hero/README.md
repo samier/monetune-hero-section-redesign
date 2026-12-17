@@ -1,4 +1,4 @@
-# HeroSection: the black box
+# HeroSection: the black box arena
 
 Copy this folder into any React + Tailwind project. It brings its own images and needs two
 packages: `npm i motion three` (and `npm i -D @types/three` for TypeScript).
@@ -37,6 +37,7 @@ On Tailwind v3, add `wide` and `short` to `theme.extend.screens` as `raw` media 
 - `HeroSection.tsx`: layout, search state and scroll story
 - `BlackBox.tsx`: mounts the 3D scene and passes it pointer, scroll and search state
 - `blackBoxScene.ts`: the box itself, in plain Three.js
+- `stageField.ts`: the arena behind the box, drawn to its own canvas below the headline
 - `glowPipeline.ts`: bloom that keeps the canvas transparent
 - `HeroLine.tsx`, `RoyaltySearch.tsx`, `Marquee.tsx`: everything else on screen
 - `data.ts`, `motionPresets.ts`: content and timing

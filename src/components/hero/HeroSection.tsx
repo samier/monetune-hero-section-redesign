@@ -85,13 +85,13 @@ export function HeroSection({
 
   return (
     <MotionConfig reducedMotion="user">
-      <section ref={sectionRef} className={`relative bg-canvas ${reduced ? '' : 'h-[280svh]'}`}>
+      <section ref={sectionRef} className={`relative bg-canvas ${reduced ? '' : 'h-[300svh]'}`}>
         <div className="sticky top-0 h-svh min-h-[540px] wide:min-h-0 short:min-h-0 overflow-hidden">
           {/* The two lines live in one heading but sit on either side of the box. */}
           <h1>
             <motion.span
               style={{ x: lineOneX }}
-              className={`${lineClass} absolute left-5 top-[5.25rem] z-0 sm:left-8 sm:top-24 wide:top-[5.5rem] short:top-[4.25rem]`}
+              className={`${lineClass} absolute left-5 top-[5.25rem] z-[5] sm:left-8 sm:top-24 wide:top-[5.5rem] short:top-[4.25rem]`}
             >
               <HeroLine text={headline[0]} delay={INTRO.lineOne} />
             </motion.span>{' '}
