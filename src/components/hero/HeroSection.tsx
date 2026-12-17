@@ -161,7 +161,7 @@ export function HeroSection({
             {/* Dims the stage behind the text, so it stays readable when the light passes. */}
             <div
               aria-hidden
-              className={`absolute -inset-x-10 -bottom-10 top-0 bg-[hsl(var(--bg-canvas)/0.8)] blur-3xl transition-opacity duration-700 wide:inset-y-[16svh] ${engaged ? 'opacity-100' : 'opacity-0'}`}
+              className={`absolute -inset-x-[22%] -bottom-[12%] -top-[4%] bg-[radial-gradient(closest-side,hsl(var(--bg-canvas)/0.85)_45%,transparent)] transition-opacity duration-700 ${engaged ? 'opacity-100' : 'opacity-0'}`}
             />
             <div className={`relative ${engaged ? 'pointer-events-auto' : ''}`}>
               <ProfileSteps
