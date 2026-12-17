@@ -6,7 +6,7 @@ import type { Logo } from './data'
 import { EASE_GLIDE } from './motionPresets'
 
 export type BlackBoxHandle = {
-  /** Sends a wave through the box, e.g. on each keystroke. */
+  /** Sends a wave through the box, e.g. when an artist is hovered. */
   pulse: () => void
 }
 

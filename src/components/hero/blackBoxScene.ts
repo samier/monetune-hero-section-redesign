@@ -217,7 +217,7 @@ export class BlackBoxScene {
     this.openTarget = open
   }
 
-  /** Sends a wave up through the layers, e.g. on each keystroke. */
+  /** Sends a wave up through the layers, e.g. when an artist is hovered. */
   pulse() {
     this.wave = -HALF - 1
     this.heat = Math.min(1.4, this.heat + 0.5)
