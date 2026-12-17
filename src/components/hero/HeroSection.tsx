@@ -1,6 +1,8 @@
 import {
   MotionConfig,
+  animate,
   motion,
+  useMotionValue,
   useMotionValueEvent,
   useReducedMotion,
   useScroll,
@@ -8,10 +10,13 @@ import {
 } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { BlackBox, type BlackBoxHandle } from './BlackBox'
+import { useRoyaltyCalculator, type CalculatorApi } from './calculator'
 import { SOCIETY_LOGOS, type Logo } from './data'
+import { demoCalculator } from './demoCalculator'
 import { HeroLine } from './HeroLine'
-import { INTRO, rise } from './motionPresets'
-import { RoyaltySearch, type SearchStatus } from './RoyaltySearch'
+import { EASE_GLIDE, INTRO, rise } from './motionPresets'
+import { ProfileSteps } from './ProfileSteps'
+import { RoyaltySearch } from './RoyaltySearch'
 
 export type HeroSectionProps = {
   /** Two lines: the first passes behind the box, the second in front. Asterisks mark the red word. */
@@ -20,17 +25,15 @@ export type HeroSectionProps = {
   /** Shown once the box has come apart. */
   openStatement?: string
   logos?: Logo[]
-  /** Runs the real search. The box keeps working until the promise settles. */
-  onSearch?: (query: string) => void | Promise<void>
-  /** Where the follow-up link goes after a search. Leave out to hide it. */
-  continueHref?: string
+  /** Finds artists and works out estimates. Uses made-up demo data until you pass your own. */
+  calculator?: CalculatorApi
+  /** Where "Start collecting" goes. */
+  signUpHref?: string
   /** Use onBookDemo to open a dialog, or demoHref for a plain link. */
   onBookDemo?: () => void
   demoHref?: string
 }
 
-/** Shortest time the box spends on a search, in milliseconds. */
-const MIN_SEARCH = 2800
 const DEFAULT_HEADLINE: [string, string] = ['Find royalties', 'you’re *owed*.']
 
 const lineClass =
@@ -43,8 +46,8 @@ export function HeroSection({
   description = 'Monetunes scans 200+ collection societies to find black box royalties that belong to you. Keep 100% ownership.',
   openStatement = 'We reconcile across 200+ societies',
   logos = SOCIETY_LOGOS,
-  onSearch,
-  continueHref,
+  calculator: api = demoCalculator,
+  signUpHref = '/signup',
   onBookDemo,
   demoHref = '/demo',
 }: HeroSectionProps) {
@@ -52,40 +55,41 @@ export function HeroSection({
   const sectionRef = useRef<HTMLElement>(null)
   const slotRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<BlackBoxHandle>(null)
-  const mounted = useRef(true)
-  const [status, setStatus] = useState<SearchStatus>('idle')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const calculator = useRoyaltyCalculator(api)
+  const { step, busy } = calculator
+  const engaged = step !== 'idle'
+  // Scrolling must not carry off a form that is being filled in.
+  const story = !reduced && !engaged
   const [opened, setOpened] = useState(false)
 
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] })
-  const open = useTransform(scrollYProgress, [0.04, 0.72], [0, reduced ? 0 : 1])
-  const lineOneX = useTransform(open, [0, 0.45], ['0vw', '-110vw'])
-  const lineTwoX = useTransform(open, [0, 0.45], ['0vw', '110vw'])
-  const contentOpacity = useTransform(open, [0, 0.18], [1, 0])
+  const open = useTransform(scrollYProgress, [0.04, 0.72], [0, story ? 1 : 0])
+  // 1 once the headline and search have made way for the profile steps.
+  const away = useMotionValue(0)
+  const gone = () => Math.min(1, Math.max(open.get() / 0.45, away.get()))
+  const lineOneX = useTransform(() => `${gone() * -110}vw`)
+  const lineTwoX = useTransform(() => `${gone() * 110}vw`)
+  const contentOpacity = useTransform(() => Math.max(0, 1 - open.get() / 0.18) * Math.max(0, 1 - away.get() * 2))
   const contentY = useTransform(open, [0, 0.18], [0, 50])
   const statementOpacity = useTransform(open, [0.6, 0.82], [0, 1])
   const statementY = useTransform(open, [0.6, 0.95], [60, 0])
   useMotionValueEvent(open, 'change', (value) => setOpened(value > 0.15))
 
   useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+    const controls = animate(away, engaged ? 1 : 0, { duration: reduced ? 0 : 1, ease: EASE_GLIDE })
+    return () => controls.stop()
+  }, [away, engaged, reduced])
 
-  const search = async (query: string) => {
-    setStatus('searching')
-    try {
-      await Promise.all([onSearch?.(query), new Promise((resolve) => setTimeout(resolve, MIN_SEARCH))])
-      if (mounted.current) setStatus('done')
-    } catch {
-      if (mounted.current) setStatus('error')
-    }
+  const reset = () => {
+    calculator.reset()
+    // The search is inert until the next render.
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
   }
 
   return (
     <MotionConfig reducedMotion="user">
-      <section ref={sectionRef} className={`relative bg-canvas ${reduced ? '' : 'h-[280svh]'}`}>
+      <section ref={sectionRef} className={`relative bg-canvas ${story ? 'h-[280svh]' : ''}`}>
         <div className="sticky top-0 h-svh min-h-[540px] wide:min-h-0 short:min-h-0 overflow-hidden">
           {/* The two lines live in one heading but sit on either side of the box. */}
           <h1>
@@ -106,12 +110,12 @@ export function HeroSection({
           <div
             ref={slotRef}
             aria-hidden
-            className="absolute inset-x-0 top-[calc(5.25rem+9vw)] bottom-[calc(21.5rem+7vw)] mx-auto w-[88vw] min-[360px]:bottom-[calc(20rem+7vw)] sm:top-[calc(6rem+9vw)] sm:bottom-[calc(17rem+6vw)] wide:top-[calc(5.5rem+min(8.8vw,16svh))] wide:bottom-[11.5rem] wide:w-[50vw] short:inset-x-auto short:right-4 short:top-[4.25rem] short:bottom-3 short:w-[42vw]"
+            className={`absolute inset-x-0 mx-auto ${engaged ? 'top-20 h-[25svh] w-[88vw] sm:h-[36svh] wide:inset-x-auto wide:inset-y-[13svh] wide:left-[4vw] wide:h-auto wide:w-[40vw] short:bottom-3 short:h-auto' : 'top-[calc(5.25rem+9vw)] bottom-[calc(21.5rem+7vw)] w-[88vw] min-[360px]:bottom-[calc(20rem+7vw)] sm:top-[calc(6rem+9vw)] sm:bottom-[calc(17rem+6vw)] wide:top-[calc(5.5rem+min(8.8vw,16svh))] wide:bottom-[11.5rem] wide:w-[50vw]'} short:inset-x-auto short:right-4 short:top-[4.25rem] short:bottom-3 short:w-[42vw]`}
           />
           <BlackBox
             ref={boxRef}
             logos={logos}
-            mode={status === 'searching' ? 'searching' : status === 'done' ? 'done' : 'idle'}
+            mode={busy ? 'searching' : step === 'result' ? 'done' : 'idle'}
             open={open}
             slot={slotRef}
             still={reduced}
@@ -119,7 +123,7 @@ export function HeroSection({
           />
 
           <motion.div
-            inert={opened}
+            inert={opened || engaged}
             style={{ opacity: contentOpacity, y: contentY }}
             className="pointer-events-none absolute inset-x-5 bottom-3 z-20 grid items-end gap-5 sm:inset-x-8 wide:bottom-5 wide:grid-cols-[1fr_minmax(0,460px)_1fr] wide:gap-10 xl:wide:grid-cols-[1fr_minmax(0,580px)_1fr] short:right-auto short:w-[52vw]"
           >
@@ -131,11 +135,9 @@ export function HeroSection({
             </motion.p>
             <motion.div {...rise(INTRO.search)} className="pointer-events-auto">
               <RoyaltySearch
-                status={status}
-                onSubmit={search}
+                calculator={calculator}
+                inputRef={inputRef}
                 onType={() => boxRef.current?.pulse()}
-                onReset={() => setStatus('idle')}
-                continueHref={continueHref}
               />
             </motion.div>
             <motion.div
@@ -154,6 +156,23 @@ export function HeroSection({
               )}
             </motion.div>
           </motion.div>
+
+          <div className="pointer-events-none absolute inset-x-5 bottom-4 top-[calc(25svh+5.75rem)] z-20 flex flex-col justify-center sm:inset-x-8 sm:top-[calc(36svh+6rem)] wide:inset-x-auto wide:bottom-0 wide:right-[5vw] wide:top-16 wide:w-[min(44vw,640px)] short:bottom-0 short:right-auto short:top-16 short:w-[50vw]">
+            {/* Dims the stage behind the text, so it stays readable when the light passes. */}
+            <div
+              aria-hidden
+              className={`absolute -inset-x-10 -bottom-10 top-0 bg-[hsl(var(--bg-canvas)/0.8)] blur-3xl transition-opacity duration-700 wide:inset-y-[16svh] ${engaged ? 'opacity-100' : 'opacity-0'}`}
+            />
+            <div className={`relative ${engaged ? 'pointer-events-auto' : ''}`}>
+              <ProfileSteps
+                calculator={calculator}
+                onReset={reset}
+                signUpHref={signUpHref}
+                lineClassName="font-extrabold tracking-[-0.045em]"
+                onHover={(artist) => artist && boxRef.current?.pulse()}
+              />
+            </div>
+          </div>
 
           {!reduced && (
             <motion.p
