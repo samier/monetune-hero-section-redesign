@@ -5,7 +5,7 @@ import { SiteHeader } from './components/site/SiteHeader'
 export default function App() {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader solid />
       <main>
         <HeroSection
           demoHref="https://www.monetunes.com"

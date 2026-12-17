@@ -1,6 +1,6 @@
 # Monetunes hero
 
-A rebuild of the monetunes.com homepage hero in React, TypeScript, Tailwind CSS, Motion (Framer Motion) and Three.js.
+A rebuild of the monetunes.com homepage hero in React, TypeScript, Tailwind CSS, Motion (Framer Motion) and WebGL.
 
 ```bash
 npm install

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { EASE_OUT } from './motionPresets'
 
 export type SearchStatus = 'idle' | 'searching' | 'done' | 'error'
@@ -10,9 +10,11 @@ type RoyaltySearchProps = {
   onType: () => void
   onReset: () => void
   continueHref?: string
+  /** Shown under the field until there is a message to show. */
+  aside?: ReactNode
 }
 
-export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref }: RoyaltySearchProps) {
+export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref, aside }: RoyaltySearchProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const messageId = useId()
   const [query, setQuery] = useState('')
@@ -91,9 +93,9 @@ export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref 
         </motion.button>
       </form>
 
-      <div id={messageId} aria-live="polite" className="flex min-h-9 items-center justify-center pt-1 text-center text-sm short:justify-start short:text-left">
+      <div id={messageId} aria-live="polite" className="flex min-h-9 items-center pt-1 text-sm">
         <AnimatePresence mode="wait" initial={false}>
-          {view !== 'idle' && (
+          {(view !== 'idle' || aside) && (
             <motion.p
               key={view}
               initial={{ opacity: 0, y: 6 }}
@@ -101,6 +103,7 @@ export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref 
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2, ease: EASE_OUT }}
             >
+              {view === 'idle' && aside}
               {view === 'invalid' && 'Enter an artist name or paste a Spotify link.'}
               {view === 'searching' && `Searching for ${artist}`}
               {view === 'error' && 'That search didn’t go through. Please try again.'}

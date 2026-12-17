@@ -1,26 +1,20 @@
-import {
-  MotionConfig,
-  motion,
-  useMotionValueEvent,
-  useReducedMotion,
-  useScroll,
-  useTransform,
-} from 'motion/react'
+import { MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { BlackBox, type BlackBoxHandle } from './BlackBox'
 import { SOCIETY_LOGOS, type Logo } from './data'
-import { HeroLine } from './HeroLine'
+import { LiquidStage, type LiquidStageHandle } from './LiquidStage'
 import { INTRO, rise } from './motionPresets'
 import { RoyaltySearch, type SearchStatus } from './RoyaltySearch'
 
 export type HeroSectionProps = {
-  /** Two lines: the first passes behind the box, the second in front. Asterisks mark the red word. */
-  headline?: [string, string]
+  /** Asterisks mark the red word. */
+  headline?: string
   description?: string
-  /** Shown once the box has come apart. */
-  openStatement?: string
+  /** Shown inside the ring of societies. Asterisks mark the red part. */
+  statement?: string
   logos?: Logo[]
-  /** Runs the real search. The box keeps working until the promise settles. */
+  /** Black or white liquid. The text follows. */
+  tone?: 'dark' | 'light'
+  /** Runs the real search. The liquid keeps collecting until the promise settles. */
   onSearch?: (query: string) => void | Promise<void>
   /** Where the follow-up link goes after a search. Leave out to hide it. */
   continueHref?: string
@@ -29,42 +23,52 @@ export type HeroSectionProps = {
   demoHref?: string
 }
 
-/** Shortest time the box spends on a search, in milliseconds. */
+/** Shortest time a search takes on screen, in milliseconds. */
 const MIN_SEARCH = 2800
-const DEFAULT_HEADLINE: [string, string] = ['Find royalties', 'you’re *owed*.']
 
-const lineClass =
-  'block whitespace-nowrap text-[12.6vw] font-extrabold leading-none tracking-[-0.045em] text-fg-primary wide:text-[min(12vw,22svh)] short:text-[min(6.9vw,16svh)]'
 const demoClass =
-  'inline-flex h-10 items-center rounded-sm border border-[hsl(var(--fg-primary)/0.24)] bg-[hsl(var(--bg-canvas)/0.6)] px-3 text-[13px] font-semibold sm:px-4 sm:text-sm text-fg-primary transition-colors duration-150 hover:border-[hsl(var(--fg-primary)/0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--fg-primary))]'
+  'font-semibold text-fg-primary underline decoration-[hsl(var(--fg-primary)/0.3)] decoration-2 underline-offset-4 transition-colors duration-150 hover:decoration-accent-brand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[hsl(var(--fg-primary))]'
+
+const withRed = (text: string) =>
+  text.split('*').map((part, index) =>
+    index % 2 ? (
+      <span key={index} className="text-accent-brand">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  )
 
 export function HeroSection({
-  headline = DEFAULT_HEADLINE,
+  headline = 'Find royalties you’re *owed*.',
   description = 'Monetunes scans 200+ collection societies to find black box royalties that belong to you. Keep 100% ownership.',
-  openStatement = 'We reconcile across 200+ societies',
+  statement = 'We reconcile across *200+* societies',
   logos = SOCIETY_LOGOS,
+  tone = 'dark',
   onSearch,
   continueHref,
   onBookDemo,
   demoHref = '/demo',
 }: HeroSectionProps) {
-  const reduced = useReducedMotion() ?? false
+  const still = useReducedMotion() ?? false
   const sectionRef = useRef<HTMLElement>(null)
   const slotRef = useRef<HTMLDivElement>(null)
-  const boxRef = useRef<BlackBoxHandle>(null)
+  const headlineRef = useRef<HTMLHeadingElement>(null)
+  const statementRef = useRef<HTMLParagraphElement>(null)
+  const stageRef = useRef<LiquidStageHandle>(null)
   const mounted = useRef(true)
   const [status, setStatus] = useState<SearchStatus>('idle')
   const [opened, setOpened] = useState(false)
+  // The page only paints its own headline when the liquid cannot.
+  const [painted, setPainted] = useState(true)
+  const story = !still && painted
 
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] })
-  const open = useTransform(scrollYProgress, [0.04, 0.72], [0, reduced ? 0 : 1])
-  const lineOneX = useTransform(open, [0, 0.45], ['0vw', '-110vw'])
-  const lineTwoX = useTransform(open, [0, 0.45], ['0vw', '110vw'])
-  const contentOpacity = useTransform(open, [0, 0.18], [1, 0])
-  const contentY = useTransform(open, [0, 0.18], [0, 50])
-  const statementOpacity = useTransform(open, [0.6, 0.82], [0, 1])
-  const statementY = useTransform(open, [0.6, 0.95], [60, 0])
-  useMotionValueEvent(open, 'change', (value) => setOpened(value > 0.15))
+  const open = useTransform(scrollYProgress, [0.03, 0.7], [0, story ? 1 : 0])
+  const contentOpacity = useTransform(open, [0, 0.16], [1, 0])
+  const contentY = useTransform(open, [0, 0.16], [0, 40])
+  useMotionValueEvent(open, 'change', (value) => setOpened(value > 0.12))
 
   useEffect(() => {
     mounted.current = true
@@ -83,49 +87,50 @@ export function HeroSection({
     }
   }
 
+  const inkClass = painted ? '[-webkit-text-fill-color:transparent]' : ''
+
   return (
     <MotionConfig reducedMotion="user">
-      <section ref={sectionRef} className={`relative bg-canvas ${reduced ? '' : 'h-[300svh]'}`}>
-        <div className="sticky top-0 h-svh min-h-[540px] wide:min-h-0 short:min-h-0 overflow-hidden">
-          {/* The two lines live in one heading but sit on either side of the box. */}
-          <h1>
-            <motion.span
-              style={{ x: lineOneX }}
-              className={`${lineClass} absolute left-5 top-[5.25rem] z-[5] sm:left-8 sm:top-24 wide:top-[5.5rem] short:top-[4.25rem]`}
-            >
-              <HeroLine text={headline[0]} delay={INTRO.lineOne} />
-            </motion.span>{' '}
-            <motion.span
-              style={{ x: lineTwoX }}
-              className={`${lineClass} pointer-events-none absolute right-5 bottom-[21.5rem] z-20 min-[360px]:bottom-[20rem] sm:right-8 sm:bottom-[17rem] wide:bottom-[10.25rem] short:bottom-auto short:left-5 short:right-auto short:top-[calc(4.25rem+1.02em)] sm:short:left-8`}
-            >
-              <HeroLine text={headline[1]} delay={INTRO.lineTwo} />
-            </motion.span>
-          </h1>
-
+      <section
+        ref={sectionRef}
+        className={`relative px-1.5 pb-1.5 pt-16 sm:px-2 sm:pb-2 ${story ? 'h-[300svh]' : ''}`}
+      >
+        {/* The stage is a pool set into the page. It sticks just below the site header. */}
+        <div className={`${tone === 'light' ? 'tone-light ' : ''}sticky top-16 h-[calc(100svh-4.5rem)] min-h-[500px] overflow-hidden rounded-[24px] bg-canvas text-fg-primary sm:rounded-[36px] wide:min-h-0 short:min-h-0`}>
           <div
             ref={slotRef}
             aria-hidden
-            className="absolute inset-x-0 top-[calc(5.25rem+9vw)] bottom-[calc(21.5rem+7vw)] mx-auto w-[88vw] min-[360px]:bottom-[calc(20rem+7vw)] sm:top-[calc(6rem+9vw)] sm:bottom-[calc(17rem+6vw)] wide:top-[calc(5.5rem+min(8.8vw,16svh))] wide:bottom-[11.5rem] wide:w-[50vw] short:inset-x-auto short:right-4 short:top-[4.25rem] short:bottom-3 short:w-[42vw]"
+            className="absolute inset-x-0 top-5 bottom-[calc(18.5rem+30vw)] mx-auto w-[74vw] sm:bottom-[calc(15.75rem+29vw)] wide:top-7 wide:bottom-[calc(9.5rem+min(8.4vw,17svh))] wide:w-[60vw] short:inset-x-auto short:right-[7vw] short:top-5 short:bottom-5 short:w-[34vw]"
           />
-          <BlackBox
-            ref={boxRef}
+          <LiquidStage
+            ref={stageRef}
             logos={logos}
+            tone={tone}
             mode={status === 'searching' ? 'searching' : status === 'done' ? 'done' : 'idle'}
             open={open}
             slot={slotRef}
-            still={reduced}
-            className="absolute inset-0 z-10"
+            headline={headlineRef}
+            statement={statementRef}
+            still={still}
+            onReady={setPainted}
+            className="absolute inset-0"
           />
+
+          <h1
+            ref={headlineRef}
+            className={`pointer-events-none absolute inset-x-5 bottom-[16.75rem] text-[14.4vw] font-semibold leading-[0.94] tracking-[-0.06em] sm:inset-x-8 sm:bottom-[14.25rem] wide:bottom-[8.75rem] wide:whitespace-nowrap wide:text-center wide:text-[min(8.15vw,18svh)] wide:leading-none short:bottom-auto short:right-auto short:top-6 short:w-[50vw] short:text-[min(6.9vw,17svh)] ${inkClass}`}
+          >
+            {withRed(headline)}
+          </h1>
 
           <motion.div
             inert={opened}
             style={{ opacity: contentOpacity, y: contentY }}
-            className="pointer-events-none absolute inset-x-5 bottom-3 z-20 grid items-end gap-5 sm:inset-x-8 wide:bottom-5 wide:grid-cols-[1fr_minmax(0,460px)_1fr] wide:gap-10 xl:wide:grid-cols-[1fr_minmax(0,580px)_1fr] short:right-auto short:w-[52vw]"
+            className="pointer-events-none absolute inset-x-5 bottom-2 grid gap-5 sm:inset-x-8 sm:bottom-4 wide:bottom-3 wide:grid-cols-[minmax(0,1fr)_minmax(0,600px)] wide:items-start wide:gap-12 short:right-auto short:w-[50vw]"
           >
             <motion.p
               {...rise(INTRO.copy)}
-              className="max-w-[46ch] text-[15px] leading-relaxed text-fg-secondary sm:text-lg sm:leading-relaxed wide:max-w-[34ch] wide:pb-9 wide:text-[15px] short:hidden"
+              className="max-w-[48ch] text-[15px] leading-relaxed text-fg-secondary sm:text-lg sm:leading-relaxed wide:text-base wide:leading-relaxed short:hidden"
             >
               {description}
             </motion.p>
@@ -133,35 +138,34 @@ export function HeroSection({
               <RoyaltySearch
                 status={status}
                 onSubmit={search}
-                onType={() => boxRef.current?.pulse()}
+                onType={() => stageRef.current?.pulse()}
                 onReset={() => setStatus('idle')}
                 continueHref={continueHref}
+                aside={
+                  <>
+                    Label, publisher or manager?{' '}
+                    {onBookDemo ? (
+                      <button type="button" onClick={onBookDemo} className={demoClass}>
+                        Book a demo
+                      </button>
+                    ) : (
+                      <a href={demoHref} className={demoClass}>
+                        Book a demo
+                      </a>
+                    )}
+                  </>
+                }
               />
-            </motion.div>
-            <motion.div
-              {...rise(INTRO.aside)}
-              className="pointer-events-auto -mt-6 flex items-center gap-2.5 whitespace-nowrap text-[13px] text-fg-secondary sm:text-sm wide:mt-0 wide:flex-col wide:items-end wide:pb-9"
-            >
-              <span className="max-[359px]:hidden">Label, publisher or manager?</span>
-              {onBookDemo ? (
-                <button type="button" onClick={onBookDemo} className={demoClass}>
-                  Book a demo
-                </button>
-              ) : (
-                <a href={demoHref} className={demoClass}>
-                  Book a demo
-                </a>
-              )}
             </motion.div>
           </motion.div>
 
-          {!reduced && (
-            <motion.p
-              style={{ opacity: statementOpacity, y: statementY }}
-              className="pointer-events-none absolute inset-x-5 bottom-[8svh] z-20 mx-auto max-w-[12ch] text-balance text-center text-[min(11vw,12svh)] font-extrabold leading-[0.98] tracking-[-0.04em] wide:max-w-[18ch] wide:text-[min(6.6vw,12svh)] short:bottom-[5svh] short:max-w-[18ch]"
+          {story && (
+            <p
+              ref={statementRef}
+              className={`pointer-events-none absolute inset-x-0 top-[53%] mx-auto max-w-[9ch] -translate-y-1/2 text-center text-[9vw] font-semibold leading-[0.95] tracking-[-0.055em] wide:max-w-[13ch] wide:text-[min(6.4vw,12svh)] short:max-w-[13ch] short:text-[10.5svh] ${inkClass}`}
             >
-              {openStatement}
-            </motion.p>
+              {withRed(statement)}
+            </p>
           )}
           <ul className="sr-only">
             {logos.map((logo) => (

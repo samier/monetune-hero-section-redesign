@@ -24,7 +24,7 @@ export type Logo = {
 }
 
 /**
- * Societies on the faces of the box. The first ten are used on phones, all
+ * Societies on the stones. The first ten are used on phones, all
  * seventeen on wider screens.
  */
 export const SOCIETY_LOGOS: Logo[] = [

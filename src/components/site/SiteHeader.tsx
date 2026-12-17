@@ -24,7 +24,8 @@ const CALCULATOR = { label: 'Free Royalty Calculator', href: `${SITE}/free-royal
 const navLink =
   'flex items-center gap-1 rounded-sm px-3 py-2 text-sm font-medium text-fg-secondary transition-colors duration-150 hover:text-fg-primary'
 
-export function SiteHeader() {
+/** solid keeps the bar dark from the start, for sections that are not dark themselves. */
+export function SiteHeader({ solid = false }: { solid?: boolean }) {
   const [scrolled, setScrolled] = useState(false)
   const [casesOpen, setCasesOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -52,7 +53,7 @@ export function SiteHeader() {
   return (
     <header
       className={`fixed inset-x-0 top-0 z-50 border-b transition-colors duration-300 ${
-        menuOpen
+        menuOpen || solid
           ? 'border-transparent bg-canvas'
           : scrolled
           ? 'border-[hsl(var(--fg-primary)/0.1)] bg-[hsl(var(--bg-canvas)/0.94)]'
