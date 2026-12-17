@@ -1,4 +1,5 @@
 import type { Logo } from './data'
+import type { InkBox } from './printInk'
 import { ATLAS, FULLSCREEN, MAX_DROPS, MAX_SPLASHES, MAX_STONES, RIPPLE_STEP, STAGE } from './liquidShaders'
 
 /**
@@ -71,6 +72,10 @@ export class LiquidScene {
   private splashes: number[][] = []
   private readonly satellites: Satellite[] = []
   private docks: Docked[] = []
+  private readonly inkBoxes: Record<'ink' | 'statement', InkBox> = {
+    ink: { x: 0, y: 0, width: 1, height: 1 },
+    statement: { x: 0, y: 0, width: 1, height: 1 },
+  }
   /** When the printed line started to spread from the mark, and how visible it is. */
   private ink = { since: IMPACT + 0.05, shown: 1, target: 1 }
   private readonly pointer = { x: 0, y: 0, vx: 0, vy: 0, dropX: 0, dropY: 0, size: 0, active: false, seen: false }
@@ -117,9 +122,10 @@ export class LiquidScene {
     else if (!this.frame && this.time > 0) this.draw()
   }
 
-  /** Text to print on the surface, already drawn at the size of the stage. */
-  setInk(name: 'ink' | 'statement', canvas: HTMLCanvasElement) {
+  /** Text to print on the surface, and where it goes. */
+  setInk(name: 'ink' | 'statement', canvas: HTMLCanvasElement, box: InkBox) {
     const { gl } = this
+    this.inkBoxes[name] = box
     gl.bindTexture(gl.TEXTURE_2D, this.textures[name])
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas)
@@ -394,7 +400,7 @@ export class LiquidScene {
     const { time, slot, pointer } = this
     const follow = (rate: number) => 1 - Math.exp(-dt * rate)
     this.open += (this.openTarget - this.open) * follow(7)
-    this.ink.shown += (this.ink.target - this.ink.shown) * follow(14)
+    this.ink.shown += (this.ink.target - this.ink.shown) * follow(22)
 
     if (!this.landed && time > IMPACT) {
       this.landed = true
@@ -548,6 +554,10 @@ export class LiquidScene {
     if (stones.length) {
       gl.uniform4fv(stage.at('stones'), stones.flatMap((stone) => [stone.x, stone.y, stone.r, stone.fill]))
       gl.uniform2fv(stage.at('stoneInfo'), stones.flatMap((stone) => [stone.depth, stone.logo]))
+    }
+    for (const name of ['ink', 'statement'] as const) {
+      const box = this.inkBoxes[name]
+      gl.uniform4f(stage.at(`${name}Box`), box.x, box.y, box.width, box.height)
     }
     gl.uniform4f(stage.at('inkState'), this.ink.shown * (1 - ease(clamp(open * 5 - 0.1))), reveal, ease(clamp((open - 0.6) * 4)), 0)
     gl.uniform1f(stage.at('dark'), this.tone === 'dark' ? 1 : 0)

@@ -4,7 +4,7 @@ import mark from './assets/monetunes-mark.png'
 import type { Logo } from './data'
 import { LiquidScene, type LiquidMode, type LiquidSlot, type LiquidTone } from './liquidScene'
 import { EASE_GLIDE } from './motionPresets'
-import { printInk } from './printInk'
+import { inkBox, printInk } from './printInk'
 
 export type LiquidStageHandle = {
   /** Swells the drop around one artist's photo. */
@@ -35,7 +35,7 @@ type LiquidStageProps = {
 }
 
 /** Lets the layout settle before a new line is measured and printed, in milliseconds. */
-const INK_DELAY = 420
+const INK_DELAY = 460
 
 /** Controls sit on top of the liquid, so the pointer drop hides while it is over them. */
 const CONTROLS = 'a, button, input, form, header'
@@ -96,6 +96,7 @@ export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(funct
     scene.setCrowded(stepRef.current !== 'idle')
 
     const sheet = document.createElement('canvas')
+    const printed = new Map<string, string>()
     let place: LiquidSlot | null = null
     let glide: ReturnType<typeof animate> | undefined
     let last = { width: 0, height: 0 }
@@ -104,7 +105,7 @@ export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(funct
       if (from && Math.hypot(from.x - to.x, from.y - to.y, from.size - to.size) < 1) return
       glide?.stop()
       glide = animate(0, 1, {
-        duration: 1.1,
+        duration: 1,
         ease: EASE_GLIDE,
         onUpdate: (t) => {
           const mix = (a: number, b: number) => a + (b - a) * t
@@ -140,8 +141,13 @@ export const LiquidStage = forwardRef<LiquidStageHandle, LiquidStageProps>(funct
       const current = stepRef.current === 'idle' ? headline.current : line.current
       for (const [name, source] of [['ink', current], ['statement', statement.current]] as const) {
         if (!source) continue
-        printInk(sheet, source, frame, scene.inkDensity)
-        scene.setInk(name, sheet)
+        const box = inkBox(source, frame)
+        // Printing costs time, so skip it when nothing changed.
+        const key = [source.textContent, getComputedStyle(source).fontSize, scene.inkDensity, ...Object.values(box)].join()
+        if (printed.get(name) === key) continue
+        printed.set(name, key)
+        printInk(sheet, source, frame, box, scene.inkDensity)
+        scene.setInk(name, sheet, box)
       }
     }
     measureRef.current = measure

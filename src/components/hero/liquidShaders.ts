@@ -45,6 +45,7 @@ uniform vec4 drops[${MAX_DROPS}]; uniform int dropCount;
 uniform vec4 stones[${MAX_STONES}];     // x, y, radius, how much ink has filled it
 uniform vec2 stoneInfo[${MAX_STONES}];  // depth from -1 to 1, logo index
 uniform int stoneCount;
+uniform vec4 inkBox, statementBox;   // where each text sits: x, y, width, height
 uniform vec4 inkState;   // headline opacity, reveal radius, statement opacity
 uniform float dark;      // 1 for black liquid, 0 for white
 out vec4 result;
@@ -146,9 +147,9 @@ void main() {
   c += mix(vec3(0.10, -0.015, -0.008), vec3(0.30, 0.018, 0.045), dark) * exp(-max(red.x, 0.0) / (reach * mix(1.4, 2.0, dark)));
 
   // Type printed on the surface, so ripples bend it.
-  vec2 bent = (p + wave * 34.0) / size;
+  vec2 bent = p + wave * 34.0;
   float reveal = smoothstep(0.0, 90.0, inkState.y - length(p - mark.xy));
-  over(c, texture(ink, bent), inkState.x * reveal);
+  over(c, texture(ink, (bent - inkBox.xy) / inkBox.zw), inkState.x * reveal);
   bool printed = inkState.z < 0.001;
 
   // Shadows of the red liquid, then the liquid.
@@ -172,7 +173,7 @@ void main() {
   // Black stones orbit the statement: the far ones pass behind it, the near ones in front.
   for (int i = 0; i < stoneCount; i++) {
     vec4 stone = stones[i]; vec2 info = stoneInfo[i];
-    if (!printed && info.x >= 0.0) { over(c, texture(statement, bent), inkState.z); printed = true; }
+    if (!printed && info.x >= 0.0) { over(c, texture(statement, (bent - statementBox.xy) / statementBox.zw), inkState.z); printed = true; }
     float r = stone.z * stone.w;
     vec2 d = p - stone.xy;
     if (r < 0.5 || dot(d, d) > stone.z * stone.z * 5.0) continue;
@@ -194,7 +195,7 @@ void main() {
     s = mix(s, mix(vec3(0.78, 0.79, 0.81), vec3(0.035), dark), (1.0 - near) * 0.34);
     c = mix(c, s, alpha);
   }
-  if (!printed) over(c, texture(statement, bent), inkState.z);
+  if (!printed) over(c, texture(statement, (bent - statementBox.xy) / statementBox.zw), inkState.z);
 
   result = vec4(c + (hash(gl_FragCoord.xy + fract(time) * 37.0) - 0.5) * 0.012, 1.0);
 }

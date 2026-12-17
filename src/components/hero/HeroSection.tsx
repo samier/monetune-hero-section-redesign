@@ -66,7 +66,7 @@ export function HeroSection({
   useMotionValueEvent(open, 'change', (value) => setOpened(value > 0.12))
 
   useEffect(() => {
-    const controls = animate(away, engaged ? 1 : 0, { duration: still ? 0 : 0.35, delay: engaged || still ? 0 : 0.35, ease: EASE_OUT })
+    const controls = animate(away, engaged ? 1 : 0, { duration: still ? 0 : engaged ? 0.22 : 0.35, delay: engaged || still ? 0 : 0.35, ease: EASE_OUT })
     return () => controls.stop()
   }, [away, engaged, still])
 

@@ -19,6 +19,9 @@ type ProfileStepsProps = {
   onHover?: (artist: Artist | null) => void
 }
 
+/** The first step waits for the headline to fade and the mark to move over. In seconds. */
+const MAKE_ROOM = 0.42
+
 /** The row holds three. Two rows is the most that fits the stage. */
 const MAX_CHOICES = 6
 
@@ -66,7 +69,7 @@ export function ProfileSteps({ calculator, onReset, signUpHref, lineRef, lineCla
       </p>
       <AnimatePresence mode="wait" initial={false}>
         {step === 'picking' && (
-          <Step key="picking" onEnter={enter}>
+          <Step key="picking" onEnter={enter} delay={MAKE_ROOM}>
             <Line ref={line} className={lineClassName} length={10}>
               Which one <br className="short:hidden" />
               is {withRed('*you*?')}
@@ -83,7 +86,7 @@ export function ProfileSteps({ calculator, onReset, signUpHref, lineRef, lineCla
                     onBlur={() => onHover?.(null)}
                     className="group block w-full rounded-lg text-center outline-offset-8 focus-visible:outline-2 focus-visible:outline-[hsl(var(--fg-primary))]"
                   >
-                    <Portrait artist={option} rim={!drawn} delay={0.12 + index * 0.08} className="mx-auto w-full max-w-[168px] short:max-w-[19svh] max-sm:max-w-[13svh]" />
+                    <Portrait artist={option} rim={!drawn} delay={(drawn ? 0.85 : 0.5) + index * 0.08} className="mx-auto w-full max-w-[168px] short:max-w-[19svh] max-sm:max-w-[13svh]" />
                     <span className="mt-3 block truncate font-semibold text-fg-primary sm:text-lg short:mt-1 short:text-sm">{option.name}</span>
                     <span className="block truncate text-[13px] text-fg-secondary sm:text-sm short:text-xs">{option.genres.slice(0, 2).join(', ')}</span>
                   </button>
@@ -100,9 +103,9 @@ export function ProfileSteps({ calculator, onReset, signUpHref, lineRef, lineCla
         )}
 
         {step === 'claim' && artist && (
-          <Step key="claim" onEnter={enter}>
+          <Step key="claim" onEnter={enter} delay={artists.length === 1 ? MAKE_ROOM : 0}>
             <div className="flex items-center gap-4">
-              <Portrait artist={artist} rim={!drawn} className="w-[clamp(60px,9.5svh,124px)] shrink-0 wide:w-[clamp(84px,14svh,132px)]" />
+              <Portrait artist={artist} rim={!drawn} delay={artists.length === 1 ? 0.85 : 0.35} className="w-[clamp(60px,9.5svh,124px)] shrink-0 wide:w-[clamp(84px,14svh,132px)]" />
               <p className="min-w-0 text-sm text-fg-secondary sm:text-base">
                 <span className="block truncate">{artist.genres.slice(0, 3).join(', ')}</span>
                 <button type="button" onClick={onReset} disabled={busy} className={`${linkClass} mt-1 disabled:invisible`}>
@@ -197,7 +200,7 @@ export function ProfileSteps({ calculator, onReset, signUpHref, lineRef, lineCla
 }
 
 /** Fades without moving, so the stage can measure the text at once. */
-function Step({ children, onEnter }: { children: ReactNode; onEnter: () => void }) {
+function Step({ children, onEnter, delay = 0 }: { children: ReactNode; onEnter: () => void; delay?: number }) {
   const entered = useRef(onEnter)
   useEffect(() => entered.current(), [])
   return (
@@ -205,7 +208,7 @@ function Step({ children, onEnter }: { children: ReactNode; onEnter: () => void 
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.16 } }}
-      transition={{ duration: 0.4, ease: EASE_OUT }}
+      transition={{ duration: 0.4, delay, ease: EASE_OUT }}
     >
       {children}
     </motion.div>
@@ -228,14 +231,14 @@ function Line({ children, className, length, ref }: LineProps) {
   )
 }
 
-function Portrait({ artist, rim, className, delay = 0.1 }: { artist: Artist; rim: boolean; className: string; delay?: number }) {
+function Portrait({ artist, rim, className, delay = 0.35 }: { artist: Artist; rim: boolean; className: string; delay?: number }) {
   return (
     <span data-artist={artist.id} className={`block aspect-square ${className}`}>
       <motion.span
         className="block size-full transition-transform duration-300 ease-out group-hover:scale-[1.06]"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.5, delay: delay + 0.25, ease: EASE_OUT }}
+        transition={{ duration: 0.5, delay, ease: EASE_OUT }}
       >
         <ArtistPortrait artist={artist} rim={rim} />
       </motion.span>
