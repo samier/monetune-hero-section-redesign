@@ -183,15 +183,20 @@ export class BlackBoxScene {
   resize(width: number, height: number, slot: BoxSlot) {
     this.width = width
     this.height = height
-    this.slot = slot
-    this.unit = slot.size / DIAMETER
-    this.camera.aspect = width / height
-    this.camera.position.z = height / (2 * Math.tan((FOV * Math.PI) / 360) * this.unit)
-    this.camera.updateProjectionMatrix()
+    this.setSlot(slot)
     this.applyQuality()
     if (this.still) this.renderOnce()
     // Redraw if paused off screen, without using up the entrance before it has played.
     else if (!this.frame && this.time > 0) this.update(0)
+  }
+
+  /** Moves the closed box, e.g. while the layout makes room for the next step. */
+  setSlot(slot: BoxSlot) {
+    this.slot = slot
+    this.unit = slot.size / DIAMETER
+    this.camera.aspect = this.width / this.height
+    this.camera.position.z = this.height / (2 * Math.tan((FOV * Math.PI) / 360) * this.unit)
+    this.camera.updateProjectionMatrix()
   }
 
   start() {

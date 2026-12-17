@@ -1,8 +1,9 @@
-import type { MotionValue } from 'motion/react'
+import { animate, type MotionValue } from 'motion/react'
 import { forwardRef, useEffect, useImperativeHandle, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import mark from './assets/monetunes-mark.png'
-import type { BlackBoxScene, BoxMode } from './blackBoxScene'
+import type { BlackBoxScene, BoxMode, BoxSlot } from './blackBoxScene'
 import type { Logo } from './data'
+import { EASE_GLIDE } from './motionPresets'
 
 export type BlackBoxHandle = {
   /** Sends a wave through the box, e.g. on each keystroke. */
@@ -58,15 +59,39 @@ export const BlackBox = forwardRef<BlackBoxHandle, BlackBoxProps>(function Black
         scene.setMode(modeRef.current)
         scene.setOpen(open.get())
 
+        let place: BoxSlot | null = null
+        let glide: ReturnType<typeof animate> | undefined
+        let last = { width: 0, height: 0 }
+        const moveTo = (to: BoxSlot) => {
+          const from = place
+          if (!from || Math.hypot(from.x - to.x, from.y - to.y, from.size - to.size) < 1) return
+          const mix = (a: number, b: number, t: number) => a + (b - a) * t
+          glide?.stop()
+          glide = animate(0, 1, {
+            duration: 1.1,
+            ease: EASE_GLIDE,
+            onUpdate: (t) => {
+              place = { x: mix(from.x, to.x, t), y: mix(from.y, to.y, t), size: mix(from.size, to.size, t) }
+              scene.setSlot(place)
+            },
+          })
+        }
         const measure = () => {
           const frame = host.getBoundingClientRect()
           const box = slot.current?.getBoundingClientRect()
           if (!box || !frame.width) return
-          scene.resize(frame.width, frame.height, {
+          const to = {
             x: box.left - frame.left + box.width / 2,
             y: box.top - frame.top + box.height / 2,
             size: Math.min(box.width, box.height),
-          })
+          }
+          // A new stage size jumps to its place. A new step in the layout glides there.
+          if (still || frame.width !== last.width || frame.height !== last.height) {
+            glide?.stop()
+            place = to
+            last = { width: frame.width, height: frame.height }
+            scene.resize(frame.width, frame.height, to)
+          } else moveTo(to)
         }
         measure()
         const resizes = new ResizeObserver(measure)
@@ -89,6 +114,7 @@ export const BlackBox = forwardRef<BlackBoxHandle, BlackBoxProps>(function Black
         document.documentElement.addEventListener('pointerleave', leave)
 
         cleanUp = () => {
+          glide?.stop()
           resizes.disconnect()
           views.disconnect()
           stopOpen()

@@ -1,24 +1,23 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import type { Calculator } from './calculator'
+import { buttonClass, fieldClass, inputClass } from './fieldStyles'
 import { EASE_OUT } from './motionPresets'
 
-export type SearchStatus = 'idle' | 'searching' | 'done' | 'error'
-
 type RoyaltySearchProps = {
-  status: SearchStatus
-  onSubmit: (query: string) => void
+  calculator: Calculator
+  inputRef: RefObject<HTMLInputElement | null>
   onType: () => void
-  onReset: () => void
-  continueHref?: string
+  /** Shown under the field until there is a message to show. */
+  aside?: ReactNode
 }
 
-export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref }: RoyaltySearchProps) {
-  const inputRef = useRef<HTMLInputElement>(null)
+export function RoyaltySearch({ calculator, inputRef, onType, aside }: RoyaltySearchProps) {
+  const { query, setQuery, step, busy, error } = calculator
   const messageId = useId()
-  const [query, setQuery] = useState('')
   const [invalid, setInvalid] = useState(false)
-  const searching = status === 'searching'
-  const view = invalid ? 'invalid' : status
+  const searching = step === 'idle' && busy
+  const view = invalid ? 'invalid' : searching ? 'searching' : step === 'idle' && error ? error : 'idle'
   const artist = /spotify\.com|^spotify:/.test(query) ? 'your Spotify link' : `“${query.trim()}”`
 
   const submit = (event: FormEvent) => {
@@ -29,7 +28,7 @@ export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref 
       inputRef.current?.focus()
       return
     }
-    onSubmit(trimmed)
+    calculator.search(trimmed)
   }
 
   return (
@@ -37,7 +36,7 @@ export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref 
       <form
         role="search"
         onSubmit={submit}
-        className="flex flex-col gap-2 rounded-md border border-[hsl(var(--fg-primary)/0.18)] bg-[hsl(var(--surface-1)/0.92)] p-2 transition-[border-color,box-shadow] duration-200 focus-within:border-accent-brand focus-within:shadow-[0_0_0_4px_hsl(var(--accent-brand)/0.22)] sm:flex-row"
+        className={fieldClass}
       >
         <label className="relative flex-1">
           <span className="sr-only">Artist name or Spotify link</span>
@@ -61,7 +60,7 @@ export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref 
             onChange={(event) => {
               setQuery(event.target.value)
               setInvalid(false)
-              if (status !== 'idle') onReset()
+              calculator.clearError()
               onType()
             }}
             placeholder="Artist name or Spotify link"
@@ -70,14 +69,14 @@ export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref 
             autoComplete="off"
             spellCheck={false}
             enterKeyHint="search"
-            className="h-12 w-full bg-transparent pl-11 pr-3 text-base short:pl-10 short:pr-1 text-fg-primary placeholder:text-fg-secondary focus:outline-none md:h-13 xl:text-lg"
+            className={`${inputClass} pl-11 pr-3 short:pl-10 short:pr-1`}
           />
         </label>
         <motion.button
           type="submit"
           disabled={searching}
           whileTap={{ scale: 0.97 }}
-          className="group/cta relative inline-flex h-12 items-center justify-center overflow-hidden whitespace-nowrap rounded-sm bg-accent-brand px-5 font-semibold short:px-4 short:text-sm xl:px-6 text-[hsl(var(--accent-brand-fg))] transition-colors duration-150 hover:bg-[hsl(var(--accent-brand-press))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--fg-primary))] md:h-13"
+          className={buttonClass}
         >
           <span
             aria-hidden
@@ -93,7 +92,7 @@ export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref 
 
       <div id={messageId} aria-live="polite" className="flex min-h-9 items-center justify-center pt-1 text-center text-sm short:justify-start short:text-left">
         <AnimatePresence mode="wait" initial={false}>
-          {view !== 'idle' && (
+          {(view !== 'idle' || aside) && (
             <motion.p
               key={view}
               initial={{ opacity: 0, y: 6 }}
@@ -101,22 +100,11 @@ export function RoyaltySearch({ status, onSubmit, onType, onReset, continueHref 
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2, ease: EASE_OUT }}
             >
+              {view === 'idle' && aside}
               {view === 'invalid' && 'Enter an artist name or paste a Spotify link.'}
               {view === 'searching' && `Searching for ${artist}`}
-              {view === 'error' && 'That search didn’t go through. Please try again.'}
-              {view === 'done' && (
-                <>
-                  Next, choose your artist profile.{' '}
-                  {continueHref && (
-                    <a
-                      href={continueHref}
-                      className="font-semibold underline decoration-accent-brand decoration-2 underline-offset-4 hover:decoration-[hsl(var(--fg-primary))]"
-                    >
-                      See my free estimate
-                    </a>
-                  )}
-                </>
-              )}
+              {view === 'no_results' && `No artist found for ${artist}. Check the spelling, or paste a Spotify link.`}
+              {view === 'search_failed' && 'The search didn’t go through. Check your connection and try again.'}
             </motion.p>
           )}
         </AnimatePresence>

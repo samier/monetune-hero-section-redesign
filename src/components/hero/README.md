@@ -7,7 +7,8 @@ packages: `npm i motion three` (and `npm i -D @types/three` for TypeScript).
 import { HeroSection } from './components/hero'
 
 <HeroSection
-  onSearch={(query) => runSearch(query)}
+  calculator={calculator}
+  signUpHref="https://app.monetunes.com/signup"
   onBookDemo={() => setDemoOpen(true)}
 />
 ```
@@ -17,10 +18,44 @@ import { HeroSection } from './components/hero'
 | `headline` | `['Find royalties', 'you’re *owed*.']` | Two lines. Asterisks mark the red word |
 | `description` | Current homepage copy | |
 | `openStatement` | `We reconcile across 200+ societies` | Shown once the box has come apart |
-| `onSearch` | none | May return a promise. The box works until it settles, and a rejection shows an error |
-| `continueHref` | none | Link shown after a search |
+| `calculator` | `demoCalculator` | Finds artists and works out estimates. See below |
+| `signUpHref` | `/signup` | Where "Start collecting" goes |
 | `onBookDemo` / `demoHref` | `/demo` | Use one: a callback for a dialog, or a link |
 | `logos` | 17 society logos | Up to 17. Phones show the first ten when open |
+
+## Search flow
+
+The steps match the live homepage: search, choose a profile, leave an email, see the estimate.
+One match skips the choice. Without a `calculator` prop the hero uses `demoCalculator`, which
+makes up profiles and figures and says so on screen. Any name finds three profiles and a Spotify
+link finds one. Type `no match` or `offline` to see the two search errors.
+
+To use the live endpoint, pass two functions. This sketch follows the requests the homepage
+makes. It has not been run against the live API:
+
+```ts
+const post = async (body: object) => {
+  const response = await fetch('/api/royalty-calculator', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error(`Request failed (${response.status})`)
+  return response.json()
+}
+
+const calculator: CalculatorApi = {
+  search: async (query) => (await post({ action: 'search', query })).artists ?? [],
+  estimate: async (artist, email) => {
+    const answer = await post({ action: 'calculate', artistId: artist.id, artistName: artist.name, name: artist.name, email })
+    if (answer.estimate == null) throw new Error('No estimate')
+    return answer
+  },
+}
+```
+
+Create the object outside the component. The live site also suggests fixes for mistyped email
+addresses and sends analytics events. Neither is built here.
 
 ## Theme
 
@@ -40,6 +75,9 @@ On Tailwind v3, add `wide` and `short` to `theme.extend.screens` as `raw` media 
 - `stageField.ts`: the arena behind the box, drawn to its own canvas below the headline
 - `glowPipeline.ts`: bloom that keeps the canvas transparent
 - `HeroLine.tsx`, `RoyaltySearch.tsx`, `Marquee.tsx`: everything else on screen
+- `calculator.ts`, `demoCalculator.ts`: the steps after a search, and the demo data
+- `ProfileSteps.tsx`, `ArtistPortrait.tsx`: profiles on 3D blocks, email and estimate
+- `fieldStyles.ts`, `richText.tsx`: shared look of fields, buttons and red words
 - `data.ts`, `motionPresets.ts`: content and timing
 
 ## Behaviour
